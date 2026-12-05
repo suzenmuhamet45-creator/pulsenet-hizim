@@ -1,0 +1,3053 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseNet Pro — Ağ Hızı, Ping Monitörü ve Wi-Fi Analizi</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    if (typeof tailwind !== "undefined") {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'system-ui', 'sans-serif'],
+              mono: ['JetBrains Mono', 'monospace'],
+            },
+            colors: {
+              obsidian: '#050811',
+              panel: '#0D1424',
+              card: '#131D33',
+            }
+          }
+        }
+      };
+    }
+  </script>
+  <style>
+    :root {
+      --glow-color: rgba(6, 182, 212, 0.28);
+    }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .gauge-glow {
+      filter: drop-shadow(0 0 20px var(--glow-color));
+      transition: filter 0.35s ease;
+    }
+    .glass-card {
+      box-shadow: 0 10px 30px -12px rgba(2, 6, 23, 0.14);
+      transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .dark .glass-card {
+      box-shadow: 0 20px 45px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(12px);
+    }
+    .glass-card:hover {
+      transform: translateY(-1px);
+    }
+    .hero-mesh {
+      background-image: radial-gradient(circle at 50% 0%, rgba(6, 182, 212, 0.10), transparent 60%);
+    }
+    .pulse-ring {
+      animation: pulseRing 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.1); opacity: 0; }
+      100% { transform: scale(1.1); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pulse-ring, .animate-pulse { animation: none !important; }
+      * { transition-duration: 0.01ms !important; }
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 9999px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-obsidian dark:text-slate-100 min-h-screen transition-colors duration-300 selection:bg-cyan-500/30 pb-20 sm:pb-8">
+
+  <!-- Ambient Background Glow -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden -z-10">
+    <div class="absolute -top-44 left-1/2 -translate-x-1/2 w-[820px] h-[460px] rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 blur-[140px]"></div>
+    <div class="absolute top-1/3 -left-32 w-[420px] h-[420px] rounded-full bg-blue-600/10 blur-[140px]"></div>
+    <div class="absolute bottom-0 right-0 w-[500px] h-[380px] rounded-full bg-violet-500/10 blur-[140px]"></div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-20 sm:bottom-5 right-4 sm:right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-30 backdrop-blur-xl bg-white/80 dark:bg-obsidian/80 border-b border-slate-200/80 dark:border-slate-800/80">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-cyan-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25">
+          <i data-lucide="gauge" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span class="font-extrabold text-base sm:text-lg tracking-tight bg-gradient-to-r from-slate-900 to-slate-700 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">PulseNet</span>
+            <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/25">PRO</span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden md:block">Reklamsız Gerçek Ağ Telemetrisi</p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation Tabs -->
+      <nav class="hidden sm:flex items-center bg-slate-100 dark:bg-panel p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+        <button data-tab="dashboard" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-white dark:bg-card text-slate-900 dark:text-white shadow-sm flex items-center gap-1.5">
+          <i data-lucide="activity" class="w-3.5 h-3.5"></i>
+          <span>Hız Testi</span>
+        </button>
+        <button data-tab="diagnostics" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
+          <i data-lucide="radar" class="w-3.5 h-3.5"></i>
+          <span>Tanılama & Kısıtlama</span>
+        </button>
+        <button data-tab="history" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
+          <i data-lucide="history" class="w-3.5 h-3.5"></i>
+          <span>Geçmiş</span>
+          <span id="historyBadge" class="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">0</span>
+        </button>
+      </nav>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="hidden md:flex items-center bg-slate-100 dark:bg-panel rounded-lg p-0.5 border border-slate-200 dark:border-slate-800 text-xs font-mono">
+          <button data-unit="Mbps" class="unit-btn px-2.5 py-1 rounded-md font-semibold bg-white dark:bg-card text-cyan-600 dark:text-cyan-400 shadow-sm transition-all">Mbps</button>
+          <button data-unit="MB/s" class="unit-btn px-2.5 py-1 rounded-md font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">MB/s</button>
+          <button data-unit="Gbps" class="unit-btn px-2.5 py-1 rounded-md font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">Gbps</button>
+        </div>
+        <button id="btnSettingsToggle" aria-expanded="false" title="Test Ayarları" class="p-2 rounded-xl bg-slate-100 dark:bg-panel border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-cyan-500 transition-colors">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+        </button>
+        <button id="btnThemeToggle" title="Tema Değiştir" class="p-2 rounded-xl bg-slate-100 dark:bg-panel border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-amber-500 transition-colors">
+          <i id="themeIcon" data-lucide="sun" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Bottom App Bar -->
+  <nav class="sm:hidden fixed bottom-0 inset-x-0 z-40 backdrop-blur-xl bg-white/90 dark:bg-panel/95 border-t border-slate-200 dark:border-slate-800 px-2 py-1.5 grid grid-cols-3 gap-1">
+    <button data-tab="dashboard" class="tab-btn-mobile py-1.5 rounded-xl text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 bg-cyan-500/10 flex flex-col items-center gap-0.5">
+      <i data-lucide="activity" class="w-4 h-4"></i>
+      <span>Hız Testi</span>
+    </button>
+    <button data-tab="diagnostics" class="tab-btn-mobile py-1.5 rounded-xl text-[11px] font-medium text-slate-500 dark:text-slate-400 flex flex-col items-center gap-0.5">
+      <i data-lucide="radar" class="w-4 h-4"></i>
+      <span>Tanılama</span>
+    </button>
+    <button data-tab="history" class="tab-btn-mobile py-1.5 rounded-xl text-[11px] font-medium text-slate-500 dark:text-slate-400 flex flex-col items-center gap-0.5 relative">
+      <i data-lucide="history" class="w-4 h-4"></i>
+      <span>Geçmiş (<span id="historyBadgeMobile">0</span>)</span>
+    </button>
+  </nav>
+
+  <!-- Settings Drawer (Collapsible) -->
+  <div id="settingsPanel" class="hidden border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-panel/95 backdrop-blur-lg">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div>
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Bağlantı Modu</label>
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-obsidian p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+          <button data-mode="multi" class="mode-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-white dark:bg-card text-cyan-600 dark:text-cyan-400 shadow-sm">Çoklu (3x)</button>
+          <button data-mode="single" class="mode-btn py-1.5 px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400">Tekli (1x)</button>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Test Profili</label>
+        <div class="grid grid-cols-3 gap-1.5 bg-slate-100 dark:bg-obsidian p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+          <button data-profile="quick" class="profile-btn py-1.5 px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400">Hızlı</button>
+          <button data-profile="standard" class="profile-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-white dark:bg-card text-cyan-600 dark:text-cyan-400 shadow-sm">Standart</button>
+          <button data-profile="deep" class="profile-btn py-1.5 px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400">Derin</button>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Hız Birimi</label>
+        <div class="grid grid-cols-3 gap-1.5 bg-slate-100 dark:bg-obsidian p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+          <button data-unit="Mbps" class="unit-btn-mobile py-1.5 px-2 rounded-lg text-xs font-semibold bg-white dark:bg-card text-cyan-600 dark:text-cyan-400 shadow-sm">Mbps</button>
+          <button data-unit="MB/s" class="unit-btn-mobile py-1.5 px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400">MB/s</button>
+          <button data-unit="Gbps" class="unit-btn-mobile py-1.5 px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400">Gbps</button>
+        </div>
+      </div>
+      <div class="flex flex-col justify-between">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">IP Gizliliği</label>
+        <button id="btnToggleIpMask" class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-100 dark:bg-obsidian border border-slate-200 dark:border-slate-800 text-xs font-medium">
+          <span>IP Adresini Maskele</span>
+          <span id="ipMaskBadge" class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold">Açık</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7">
+
+    <!-- ==================== VIEW 1: DASHBOARD ==================== -->
+    <section id="viewDashboard" class="space-y-5">
+
+      <!-- Connection Info Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-3.5 flex items-center gap-3 hover:border-cyan-500/40">
+          <div class="w-9 h-9 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
+            <i data-lucide="globe" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">İSS / Sağlayıcı</div>
+            <div id="infoIsp" class="text-xs sm:text-sm font-semibold truncate">Algılanıyor...</div>
+          </div>
+        </div>
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-3.5 flex items-center gap-3 hover:border-violet-500/40">
+          <div class="w-9 h-9 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+            <i data-lucide="server" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Test Kaynağı</div>
+            <div class="flex items-center gap-1">
+              <select id="serverSourceSelect" class="bg-transparent text-xs sm:text-sm font-semibold focus:outline-none cursor-pointer truncate pr-1 text-slate-900 dark:text-white">
+                <option value="auto" class="dark:bg-panel">Otomatik (En Hızlı)</option>
+                <option value="cloudflare" class="dark:bg-panel">Cloudflare Edge</option>
+                <option value="jsdelivr" class="dark:bg-panel">jsDelivr Multi-CDN</option>
+                <option value="unpkg" class="dark:bg-panel">unpkg Global CDN</option>
+                <option value="google" class="dark:bg-panel">Google Hosted CDN</option>
+              </select>
+              <span id="infoServer" class="hidden">Cloudflare Edge</span>
+            </div>
+          </div>
+        </div>
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-3.5 flex items-center gap-3 hover:border-emerald-500/40">
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <i data-lucide="wifi" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Bağlantı / Konum</div>
+            <div id="infoLocation" class="text-xs sm:text-sm font-semibold truncate">Doğrulanıyor...</div>
+          </div>
+        </div>
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-3.5 flex items-center gap-3 hover:border-amber-500/40">
+          <div class="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">IP Adresi</div>
+            <div id="infoIp" class="text-xs sm:text-sm font-mono font-semibold truncate">•••.•••.•••.•••</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ISP Plan Target & Overall Quality Bar -->
+      <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+          <span class="font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+            <i data-lucide="target" class="w-4 h-4 text-cyan-500"></i> Paket Hızım (Taahhüt):
+          </span>
+          <label class="flex items-center gap-1.5 bg-slate-100 dark:bg-obsidian px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800">
+            <span class="text-slate-500 dark:text-slate-400">İndirme</span>
+            <input id="planDownInput" type="number" min="1" max="10000" value="100" class="w-14 bg-transparent font-mono font-bold text-cyan-600 dark:text-cyan-400 focus:outline-none text-right" />
+            <span class="text-[11px] text-slate-400">Mbps</span>
+          </label>
+          <label class="flex items-center gap-1.5 bg-slate-100 dark:bg-obsidian px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800">
+            <span class="text-slate-500 dark:text-slate-400">Yükleme</span>
+            <input id="planUpInput" type="number" min="1" max="10000" value="20" class="w-12 bg-transparent font-mono font-bold text-violet-600 dark:text-violet-400 focus:outline-none text-right" />
+            <span class="text-[11px] text-slate-400">Mbps</span>
+          </label>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="overallScorePill" class="hidden text-xs font-mono font-bold px-3 py-1.5 rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/25">
+            Skor: —
+          </div>
+          <div id="planSlaBadge" class="text-xs font-medium px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-obsidian text-slate-500 dark:text-slate-400 border border-slate-200/80 dark:border-slate-800">
+            Taahhüt karşılaştırması için test başlatın
+          </div>
+        </div>
+      </div>
+
+      <!-- Hero Gauge + Primary Metrics Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+
+        <!-- Left: Speedometer Card -->
+        <div class="lg:col-span-7 glass-card hero-mesh bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-3xl p-5 sm:p-6 flex flex-col items-center justify-between relative overflow-hidden">
+          <div class="w-full flex items-center justify-between gap-2 z-10">
+            <div class="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100/90 dark:bg-obsidian/80 border border-slate-200/80 dark:border-slate-800">
+              <span id="phaseDot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+              <span id="phaseLabel" class="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Test Hazır</span>
+            </div>
+            <div class="flex items-center gap-3 text-xs font-mono text-slate-500 dark:text-slate-400">
+              <span id="dataUsedBadge" title="Test sırasında kullanılan veri">0.0 MB</span>
+              <span id="testProgressBadge" class="font-semibold text-cyan-600 dark:text-cyan-400">0%</span>
+            </div>
+          </div>
+
+          <!-- 4-Step Phase Stepper -->
+          <div id="phaseStepper" class="w-full grid grid-cols-4 gap-1.5 mt-3 mb-1 z-10 text-[10px] font-semibold">
+            <div id="stepPing" class="px-2 py-1 rounded-lg text-center bg-slate-100 dark:bg-obsidian/70 text-slate-400 border border-slate-200/70 dark:border-slate-800 transition-all">1. Ping</div>
+            <div id="stepDown" class="px-2 py-1 rounded-lg text-center bg-slate-100 dark:bg-obsidian/70 text-slate-400 border border-slate-200/70 dark:border-slate-800 transition-all">2. İndirme</div>
+            <div id="stepUp" class="px-2 py-1 rounded-lg text-center bg-slate-100 dark:bg-obsidian/70 text-slate-400 border border-slate-200/70 dark:border-slate-800 transition-all">3. Yükleme</div>
+            <div id="stepScore" class="px-2 py-1 rounded-lg text-center bg-slate-100 dark:bg-obsidian/70 text-slate-400 border border-slate-200/70 dark:border-slate-800 transition-all">4. Analiz</div>
+          </div>
+
+          <!-- SVG Speedometer -->
+          <div class="relative w-full max-w-[345px] aspect-[4/3] flex items-center justify-center my-1">
+            <svg viewBox="0 0 300 230" class="w-full h-full overflow-visible">
+              <defs>
+                <linearGradient id="gradDownload" x1="0%" y1="100%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#0ea5e9" />
+                  <stop offset="50%" stop-color="#06b6d4" />
+                  <stop offset="100%" stop-color="#22d3ee" />
+                </linearGradient>
+                <linearGradient id="gradUpload" x1="0%" y1="100%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#6366f1" />
+                  <stop offset="50%" stop-color="#8b5cf6" />
+                  <stop offset="100%" stop-color="#d946ef" />
+                </linearGradient>
+                <linearGradient id="gradPing" x1="0%" y1="100%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#f59e0b" />
+                  <stop offset="100%" stop-color="#fbbf24" />
+                </linearGradient>
+              </defs>
+              <path id="gaugeInnerRing" d="" fill="none" class="stroke-slate-300/40 dark:stroke-slate-700/40" stroke-width="1.5" stroke-dasharray="3 6" />
+              <path id="gaugeTrack" d="" fill="none" class="stroke-slate-200 dark:stroke-slate-800/90" stroke-width="18" stroke-linecap="round" />
+              <g id="gaugeTicks"></g>
+              <path id="gaugeArc" d="" fill="none" stroke="url(#gradDownload)" stroke-width="18" stroke-linecap="round" class="gauge-glow" />
+              <text x="150" y="120" text-anchor="middle" id="gaugeValue" class="fill-slate-900 dark:fill-white font-mono font-bold text-[44px] tabular-nums">0.0</text>
+              <text x="150" y="145" text-anchor="middle" id="gaugeUnit" class="fill-slate-500 dark:fill-slate-400 font-sans font-semibold text-[13px] tracking-wider uppercase">Mbps</text>
+              <text x="150" y="198" text-anchor="middle" id="gaugeSubtext" class="fill-cyan-600 dark:fill-cyan-400 font-sans font-medium text-[12px]">Başlamak için dokunun</text>
+            </svg>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="w-full flex flex-wrap items-center justify-center gap-2.5 z-10">
+            <button id="btnStartTest" class="relative group flex-1 sm:flex-none min-w-[180px] px-6 py-3.5 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-semibold text-sm shadow-lg shadow-cyan-500/25 transition-all active:scale-[0.98] flex items-center justify-center gap-2">
+              <span id="btnPulse" class="absolute inset-0 rounded-2xl border-2 border-cyan-400/50 pulse-ring pointer-events-none"></span>
+              <i id="btnStartIcon" data-lucide="play" class="w-4 h-4 fill-current"></i>
+              <span id="btnStartText">Testi Başlat</span>
+            </button>
+            <button id="btnCopySummary" disabled class="px-4 py-3.5 rounded-2xl bg-slate-100 dark:bg-card border border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-cyan-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-medium transition-all flex items-center justify-center gap-1.5" title="Özeti Kopyala">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+              <span>Kopyala</span>
+            </button>
+            <button id="btnCopyComplaint" disabled class="px-4 py-3.5 rounded-2xl bg-slate-100 dark:bg-card border border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-amber-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-medium transition-all flex items-center justify-center gap-1.5" title="İSS / Şikayetvar Destek Raporu">
+              <i data-lucide="file-text" class="w-4 h-4"></i>
+              <span>Şikayet Raporu</span>
+            </button>
+            <button id="btnShareCard" disabled class="px-4 py-3.5 rounded-2xl bg-slate-100 dark:bg-card border border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:text-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm font-medium transition-all flex items-center justify-center gap-1.5" title="Paylaşılabilir PNG Sonuç Kartı İndir">
+              <i data-lucide="image" class="w-4 h-4"></i>
+              <span>PNG Kart</span>
+            </button>
+          </div>
+
+          <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-4">
+            <div id="overallProgressBar" class="h-full w-0 bg-gradient-to-r from-cyan-500 via-blue-500 to-violet-500 transition-all duration-300"></div>
+          </div>
+        </div>
+
+        <!-- Right: 4 Metric Cards + Live Chart -->
+        <div class="lg:col-span-5 flex flex-col gap-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 relative overflow-hidden">
+              <div class="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-cyan-500 to-blue-500"></div>
+              <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <span class="flex items-center gap-1.5"><i data-lucide="arrow-down-circle" class="w-4 h-4 text-cyan-500"></i> İndirme</span>
+                <span class="unit-label font-mono text-[11px]">Mbps</span>
+              </div>
+              <div id="valDownload" class="text-2xl sm:text-3xl font-mono font-bold tabular-nums text-slate-900 dark:text-white">—</div>
+              <div id="subDownload" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">Zirve: —</div>
+            </div>
+
+            <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 relative overflow-hidden">
+              <div class="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-violet-500 to-fuchsia-500"></div>
+              <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <span class="flex items-center gap-1.5"><i data-lucide="arrow-up-circle" class="w-4 h-4 text-violet-500"></i> Yükleme</span>
+                <span class="unit-label font-mono text-[11px]">Mbps</span>
+              </div>
+              <div id="valUpload" class="text-2xl sm:text-3xl font-mono font-bold tabular-nums text-slate-900 dark:text-white">—</div>
+              <div id="subUpload" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">Zirve: —</div>
+            </div>
+
+            <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 relative overflow-hidden">
+              <div class="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-amber-500 to-orange-500"></div>
+              <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <span class="flex items-center gap-1.5"><i data-lucide="zap" class="w-4 h-4 text-amber-500"></i> Ping (Medyan)</span>
+                <span class="font-mono text-[11px]">ms</span>
+              </div>
+              <div id="valPing" class="text-2xl sm:text-3xl font-mono font-bold tabular-nums text-slate-900 dark:text-white">—</div>
+              <div id="subPing" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">Min / Max: —</div>
+            </div>
+
+            <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 relative overflow-hidden">
+              <div class="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
+              <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <span class="flex items-center gap-1.5"><i data-lucide="activity" class="w-4 h-4 text-emerald-500"></i> Jitter & Kayıp</span>
+                <span class="font-mono text-[11px]">ms</span>
+              </div>
+              <div id="valJitter" class="text-2xl sm:text-3xl font-mono font-bold tabular-nums text-slate-900 dark:text-white">—</div>
+              <div id="subJitter" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">Kayıp: —</div>
+            </div>
+          </div>
+
+          <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 flex-1 flex flex-col">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Canlı Hız Grafiği</span>
+              <div class="flex items-center gap-3 text-[11px] font-medium">
+                <span class="flex items-center gap-1 text-cyan-600 dark:text-cyan-400"><span class="w-2 h-2 rounded-full bg-cyan-500"></span> İndirme</span>
+                <span class="flex items-center gap-1 text-violet-600 dark:text-violet-400"><span class="w-2 h-2 rounded-full bg-violet-500"></span> Yükleme</span>
+              </div>
+            </div>
+            <div class="relative h-44 w-full flex-1">
+              <canvas id="liveChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Network Quality & Bufferbloat Section -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <div class="p-2 rounded-xl bg-rose-500/10 text-rose-500"><i data-lucide="tv" class="w-4 h-4"></i></div>
+              <span class="text-sm font-semibold">4K Yayın</span>
+            </div>
+            <span id="scoreStreamBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">Bekleniyor</span>
+          </div>
+          <p id="scoreStreamDesc" class="text-xs text-slate-500 dark:text-slate-400">Ultra HD video akışı ve tamponlama kararlılığı.</p>
+        </div>
+
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <div class="p-2 rounded-xl bg-amber-500/10 text-amber-500"><i data-lucide="gamepad-2" class="w-4 h-4"></i></div>
+              <span class="text-sm font-semibold">Çevrimiçi Oyun</span>
+            </div>
+            <span id="scoreGameBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">Bekleniyor</span>
+          </div>
+          <p id="scoreGameDesc" class="text-xs text-slate-500 dark:text-slate-400">Düşük gecikme ve düşük jitter gereksinimi.</p>
+        </div>
+
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <div class="p-2 rounded-xl bg-blue-500/10 text-blue-500"><i data-lucide="video" class="w-4 h-4"></i></div>
+              <span class="text-sm font-semibold">Video Konferans</span>
+            </div>
+            <span id="scoreCallBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">Bekleniyor</span>
+          </div>
+          <p id="scoreCallDesc" class="text-xs text-slate-500 dark:text-slate-400">Simetrik yükleme kararlılığı ve ses netliği.</p>
+        </div>
+
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <div class="p-2 rounded-xl bg-emerald-500/10 text-emerald-500"><i data-lucide="gauge" class="w-4 h-4"></i></div>
+              <span class="text-sm font-semibold">Bufferbloat</span>
+            </div>
+            <span id="scoreBloatBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold font-mono bg-slate-100 dark:bg-slate-800 text-slate-500">—</span>
+          </div>
+          <p id="scoreBloatDesc" class="text-xs text-slate-500 dark:text-slate-400">Yük altında gecikme artışı (Yüksüz vs. Yüklü Ping).</p>
+        </div>
+      </div>
+
+      <!-- Household Multi-Device Capacity & Smart Diagnosis -->
+      <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <i data-lucide="users" class="w-4 h-4 text-cyan-500"></i> Ev Kapasitesi — Aynı Anda Kaç Cihaz Kaldırır?
+          </span>
+          <span id="capacityDiagnosisText" class="text-xs font-medium text-cyan-600 dark:text-cyan-400">Test tamamlandığında gerçek kapasite hesaplanır</span>
+        </div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">4K Netflix / YouTube</div>
+            <div id="cap4kCount" class="text-lg font-mono font-bold mt-0.5 text-rose-500">—</div>
+            <div class="text-[10px] text-slate-400">25 Mbps / ekran</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">1080p HD Yayın</div>
+            <div id="capHdCount" class="text-lg font-mono font-bold mt-0.5 text-cyan-500">—</div>
+            <div class="text-[10px] text-slate-400">6 Mbps / ekran</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Zoom / Görüntülü</div>
+            <div id="capCallCount" class="text-lg font-mono font-bold mt-0.5 text-blue-500">—</div>
+            <div class="text-[10px] text-slate-400">5 Mbps simetrik</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Oyun + Yayın Dengesi</div>
+            <div id="capGameStatus" class="text-sm font-bold mt-1 text-amber-500">—</div>
+            <div class="text-[10px] text-slate-400">Ping & jitter tabanlı</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: DIAGNOSTICS, WI-FI & LAN DEVICES ==================== -->
+    <section id="viewDiagnostics" class="hidden space-y-5">
+
+      <!-- ISP Throttling Detector & Real Download Time Calculator -->
+      <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold flex items-center gap-2">
+              <i data-lucide="shield-alert" class="w-5 h-5 text-violet-500"></i> İSS Hız Kısıtlama (Throttling) Dedektörü
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Hız testi sunucusu ile gerçek CDN/medya indirme hızını kıyaslayarak İSS'nizin gizli hız kısıtlaması uygulayıp uygulamadığını ortaya çıkarır.</p>
+          </div>
+          <button id="btnRunThrottleTest" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-600 hover:from-violet-400 hover:to-fuchsia-500 text-white font-semibold text-xs transition-all flex items-center justify-center gap-2 shrink-0 shadow-md shadow-violet-500/20 disabled:opacity-60">
+            <i data-lucide="zap" class="w-4 h-4"></i>
+            <span id="throttleBtnText">Kısıtlama Testini Başlat</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">1. Cloudflare Edge</div>
+            <div id="throttleSpeedA" class="text-xl font-mono font-bold mt-0.5 text-cyan-500">—</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Referans hız testi ağı</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">2. jsDelivr (Fastly/Multi-CDN)</div>
+            <div id="throttleSpeedB" class="text-xl font-mono font-bold mt-0.5 text-violet-500">—</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Medya & paket dağıtım ağı</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">3. CDNJS (Web JS Ağı)</div>
+            <div id="throttleSpeedC" class="text-xl font-mono font-bold mt-0.5 text-emerald-500">—</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Genel web kütüphane trafiği</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Kısıtlama Teşhisi</div>
+            <div id="throttleVerdict" class="text-sm font-bold mt-1 text-slate-700 dark:text-slate-200">Test bekleniyor</div>
+            <div id="throttleDiffNote" class="text-[11px] text-slate-500 mt-0.5">3 bağımsız ağ analizi</div>
+          </div>
+        </div>
+
+        <!-- Real-World Download Time Simulator -->
+        <div class="pt-3 border-t border-slate-200/80 dark:border-slate-800">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Gerçek İndirme & Yükleme Süresi Hesaplayıcı</span>
+            <span id="etaSourceBadge" class="text-[11px] font-mono text-slate-400">Son test veya paket hızına göre</span>
+          </div>
+          <div id="downloadEtaGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+        </div>
+      </div>
+
+      <!-- Wi-Fi & Connection Analyzer -->
+      <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold flex items-center gap-2">
+              <i data-lucide="wifi" class="w-5 h-5 text-cyan-500"></i> Wi-Fi & Bağlantı Sorun Analizörü
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">20 hızlı paketle mikro takılmaları, P95 gecikme sıçramalarını ve oda bazlı ölü bölgeleri tespit eder.</p>
+          </div>
+          <button id="btnRunWifiAnalyzer" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-semibold text-xs transition-all flex items-center justify-center gap-2 shrink-0 shadow-md shadow-cyan-500/20 disabled:opacity-60">
+            <i id="wifiAnalyzerIcon" data-lucide="scan-line" class="w-4 h-4"></i>
+            <span id="wifiAnalyzerBtnText">Wi-Fi Analizini Başlat</span>
+          </button>
+        </div>
+
+        <!-- Room / Spot Selector -->
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Test Konumu / Oda:</span>
+          <div id="roomPills" class="flex flex-wrap gap-1.5">
+            <button data-room="Salon (Modem Yanı)" class="room-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30">Salon (Modem Yanı)</button>
+            <button data-room="Yatak Odası" class="room-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-obsidian text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800">Yatak Odası</button>
+            <button data-room="Çalışma Odası" class="room-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-obsidian text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800">Çalışma Odası</button>
+            <button data-room="Balkon / Koridor" class="room-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-obsidian text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800">Balkon / Koridor</button>
+          </div>
+        </div>
+
+        <!-- Packet Visualization Strip -->
+        <div id="wifiPacketStripWrapper" class="hidden space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span>Paket Tepki Dağılımı (20 Paket)</span>
+            <span id="wifiPacketProgress" class="font-mono">0/20</span>
+          </div>
+          <div id="wifiPacketStrip" class="grid gap-1 h-8 items-end bg-slate-50 dark:bg-obsidian p-1.5 rounded-xl border border-slate-200/70 dark:border-slate-800" style="grid-template-columns: repeat(20, minmax(0, 1fr));"></div>
+        </div>
+
+        <!-- Analyzer Score & Metrics -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Bağlantı Sağlığı</div>
+            <div id="wifiHealthScore" class="text-2xl font-mono font-bold mt-0.5 text-cyan-600 dark:text-cyan-400">—</div>
+            <div id="wifiHealthLabel" class="text-[11px] text-slate-500 mt-0.5">Analiz bekleniyor</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Medyan / P95 Ping</div>
+            <div id="wifiMedP95" class="text-lg sm:text-xl font-mono font-bold mt-0.5">—</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">En kötü %5 gecikme</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Dalgalanma (Std Sapma)</div>
+            <div id="wifiStdDev" class="text-lg sm:text-xl font-mono font-bold mt-0.5">—</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Parazit göstergesi</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Arayüz / Tarayıcı</div>
+            <div id="wifiInterfaceType" class="text-sm font-mono font-bold mt-1 truncate">Algılanıyor...</div>
+            <div id="wifiInterfaceNote" class="text-[11px] text-slate-500 mt-0.5 truncate">Web API kısıtı kontrolü</div>
+          </div>
+        </div>
+
+        <!-- Detected Issues & Recommendations -->
+        <div id="wifiFindingsList" class="space-y-2">
+          <div class="p-3.5 rounded-xl bg-slate-50/70 dark:bg-obsidian/60 border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400">
+            Wi-Fi ve bağlantı sorunlarını (kanal paraziti, mesafe kaynaklı dalgalanma, bufferbloat veya paket kaybı) tespit etmek için oda seçip <strong>Wi-Fi Analizini Başlat</strong> butonuna tıklayın.
+          </div>
+        </div>
+
+        <!-- Room-by-Room Comparison Table -->
+        <div id="roomComparisonSection" class="hidden pt-2 border-t border-slate-200/80 dark:border-slate-800">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Oda Bazlı Çekim & Kararlılık Karşılaştırması</span>
+            <button id="btnClearRooms" class="text-[11px] text-rose-500 hover:underline">Odaları Temizle</button>
+          </div>
+          <div id="roomComparisonGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+        </div>
+      </div>
+
+      <!-- Real-Time App Experience Matrix -->
+      <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold">Uygulama & Oyun Performans Matrisi</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Son hız testinize göre popüler servislerdeki beklenen gerçek deneyim.</p>
+          </div>
+          <span id="appMatrixStatus" class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-card text-slate-500 dark:text-slate-400 self-start">Henüz test yapılmadı</span>
+        </div>
+        <div id="appMatrixGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- Continuous Live Ping Monitor -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-8 glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-5 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="text-base font-bold flex items-center gap-2">
+                <i data-lucide="radar" class="w-4 h-4 text-amber-500"></i> Sürekli Ping & Kararlılık Monitörü
+              </h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Oyun ve görüntülü görüşmelerde anlık lag sıçramalarını (spike) yakalar.</p>
+            </div>
+            <button id="btnTogglePingMonitor" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors flex items-center gap-1.5">
+              <i id="pingMonIcon" data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+              <span id="pingMonText">Monitörü Başlat</span>
+            </button>
+          </div>
+          <div class="relative h-56 w-full">
+            <canvas id="pingMonitorChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Ping Monitor Live Stats + Multi-CDN Browsing Test -->
+        <div class="lg:col-span-4 flex flex-col gap-4">
+          <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 space-y-3">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Canlı Monitör İstatistikleri</div>
+            <div class="grid grid-cols-2 gap-3 font-mono">
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/70 dark:border-slate-800">
+                <div class="text-[11px] text-slate-500">Anlık Ping</div>
+                <div id="monCurPing" class="text-xl font-bold text-amber-500">—</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/70 dark:border-slate-800">
+                <div class="text-[11px] text-slate-500">Ortalama</div>
+                <div id="monAvgPing" class="text-xl font-bold">—</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/70 dark:border-slate-800">
+                <div class="text-[11px] text-slate-500">Min / Max</div>
+                <div id="monMinMax" class="text-sm font-bold mt-1">—</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/70 dark:border-slate-800">
+                <div class="text-[11px] text-slate-500">Sıçrama (&gt;80ms)</div>
+                <div id="monSpikes" class="text-xl font-bold text-rose-500">0</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Web Browsing & CDN Latency Benchmark -->
+          <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4 flex-1 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">CDN & Web Tepki Süresi</span>
+                <button id="btnRunWebCheck" class="text-xs font-semibold text-cyan-600 dark:text-cyan-400 hover:underline">Ölç</button>
+              </div>
+              <div id="webCheckList" class="space-y-1.5 text-xs">
+                <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                  <span class="text-slate-500 dark:text-slate-400">jsDelivr (Multi-CDN)</span>
+                  <span id="cdnJsdelivr" class="font-mono font-semibold">—</span>
+                </div>
+                <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                  <span class="text-slate-500 dark:text-slate-400">Cloudflare CDNJS</span>
+                  <span id="cdnCloudflare" class="font-mono font-semibold">—</span>
+                </div>
+                <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                  <span class="text-slate-500 dark:text-slate-400">unpkg CDN</span>
+                  <span id="cdnUnpkg" class="font-mono font-semibold">—</span>
+                </div>
+                <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                  <span class="text-slate-500 dark:text-slate-400">Google Hosted Libs</span>
+                  <span id="cdnGoogle" class="font-mono font-semibold">—</span>
+                </div>
+                <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                  <span class="text-slate-500 dark:text-slate-400">GitHub API Edge</span>
+                  <span id="cdnGithub" class="font-mono font-semibold">—</span>
+                </div>
+                <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                  <span class="text-slate-500 dark:text-slate-400">Cloudflare DNS (1.1.1.1)</span>
+                  <span id="dnsCloudflare" class="font-mono font-semibold">—</span>
+                </div>
+                <div class="flex justify-between py-1">
+                  <span class="text-slate-500 dark:text-slate-400">Google DNS (8.8.8.8)</span>
+                  <span id="dnsGoogle" class="font-mono font-semibold">—</span>
+                </div>
+              </div>
+            </div>
+            <div id="deviceNetInfo" class="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+              Tarayıcı Ağ Bilgisi: Yükleniyor...
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: HISTORY ==================== -->
+    <section id="viewHistory" class="hidden space-y-5">
+      <div class="glass-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4">
+        <div>
+          <h2 class="text-lg font-bold">Ölçüm Geçmişi & Trend</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Tüm testler tarayıcınızda yerel olarak saklanır; veri toplanmaz.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnExportCsv" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-card border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:text-cyan-500 transition-colors flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> CSV İndir
+          </button>
+          <button id="btnExportJson" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-card border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:text-cyan-500 transition-colors flex items-center gap-1.5">
+            <i data-lucide="file-json" class="w-3.5 h-3.5"></i> JSON İndir
+          </button>
+          <button id="btnClearHistory" class="px-3 py-2 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-xs font-semibold hover:bg-rose-500/20 transition-colors flex items-center gap-1.5">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> <span id="clearHistoryLabel">Tümünü Sil</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- History Summary Stats -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4">
+          <div class="text-xs text-slate-500 dark:text-slate-400">Toplam Test</div>
+          <div id="histTotalCount" class="text-2xl font-mono font-bold mt-1">0</div>
+        </div>
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4">
+          <div class="text-xs text-slate-500 dark:text-slate-400">Ort. İndirme</div>
+          <div id="histAvgDown" class="text-2xl font-mono font-bold mt-1 text-cyan-600 dark:text-cyan-400">—</div>
+        </div>
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4">
+          <div class="text-xs text-slate-500 dark:text-slate-400">Ort. Yükleme</div>
+          <div id="histAvgUp" class="text-2xl font-mono font-bold mt-1 text-violet-600 dark:text-violet-400">—</div>
+        </div>
+        <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4">
+          <div class="text-xs text-slate-500 dark:text-slate-400">En İyi Ping</div>
+          <div id="histBestPing" class="text-2xl font-mono font-bold mt-1 text-amber-600 dark:text-amber-400">—</div>
+        </div>
+      </div>
+
+      <!-- History Trend Chart -->
+      <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl p-4">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Zaman İçindeki Hız Değişimi</div>
+        <div class="relative h-48 w-full">
+          <canvas id="historyTrendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- History Table -->
+      <div class="glass-card bg-white dark:bg-panel border border-slate-200/90 dark:border-slate-800/90 rounded-2xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-obsidian/40">
+                <th class="py-3 px-4 font-semibold">Tarih</th>
+                <th class="py-3 px-4 font-semibold">İndirme</th>
+                <th class="py-3 px-4 font-semibold">Yükleme</th>
+                <th class="py-3 px-4 font-semibold">Ping / Jitter</th>
+                <th class="py-3 px-4 font-semibold">Bufferbloat</th>
+                <th class="py-3 px-4 font-semibold">Sunucu / Mod</th>
+                <th class="py-3 px-4 font-semibold text-right">İşlem</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-slate-200/70 dark:divide-slate-800/70">
+              <tr>
+                <td colspan="7" class="py-10 text-center text-slate-500 dark:text-slate-400 text-sm">Henüz kayıtlı bir hız testi bulunmuyor.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // STATE & CONFIGURATION
+    // =========================================================================
+    const STORAGE_KEY = 'pulsenet_speedtest_history_v1';
+    const PREFS_KEY = 'pulsenet_speedtest_prefs_v1';
+    const ROOMS_KEY = 'pulsenet_wifi_rooms_v1';
+
+    const state = {
+      running: false,
+      abortController: null,
+      activeXhrs: [],
+      unit: 'Mbps',
+      mode: 'multi',
+      profile: 'standard',
+      maskIp: true,
+      theme: 'dark',
+      planDownMbps: 100,
+      planUpMbps: 20,
+      currentTab: 'dashboard',
+      selectedRoom: 'Salon (Modem Yanı)',
+      roomResults: {},
+      cdnCheckedOnce: false,
+      clearConfirmTimer: null,
+      throttleRunning: false,
+      meta: {
+        ip: 'Algılanıyor...',
+        isp: 'Algılanıyor...',
+        city: '',
+        country: '',
+        colo: 'Cloudflare Edge'
+      },
+      lastResult: null,
+      history: [],
+      pingMonitor: {
+        active: false,
+        timer: null,
+        abortController: null,
+        samples: [],
+        spikes: 0
+      },
+      wifiAnalyzer: {
+        running: false,
+        abortController: null
+      }
+    };
+
+    const GAUGE_SCALE = [0, 10, 50, 100, 250, 500, 1000];
+    const START_ANGLE = 150;
+    const END_ANGLE = 390;
+    const CX = 150, CY = 125, R = 104;
+
+    let liveChart = null;
+    let pingMonitorChart = null;
+    let historyTrendChart = null;
+
+    // =========================================================================
+    // HELPERS: STORAGE, UNITS, TOASTS, TELEMETRY LOG, SANITIZATION
+    // =========================================================================
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function safeRefreshIcons() {
+      if (typeof lucide !== 'undefined' && lucide.createIcons) {
+        lucide.createIcons();
+      }
+    }
+
+    function createLinkedAbort(parentSignal, timeoutMs) {
+      const ctrl = new AbortController();
+      const onParentAbort = () => ctrl.abort();
+      if (parentSignal) {
+        if (parentSignal.aborted) ctrl.abort();
+        else parentSignal.addEventListener("abort", onParentAbort, { once: true });
+      }
+      const timer = timeoutMs ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+      return {
+        signal: ctrl.signal,
+        cleanup: () => {
+          if (timer) clearTimeout(timer);
+          if (parentSignal) parentSignal.removeEventListener("abort", onParentAbort);
+        }
+      };
+    }
+
+    function clearResourceTimingsIfFull() {
+      try {
+        if (performance && performance.getEntriesByType && performance.clearResourceTimings) {
+          if (performance.getEntriesByType('resource').length > 140) {
+            performance.clearResourceTimings();
+          }
+        }
+      } catch (_) {}
+    }
+
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(PREFS_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p.unit) state.unit = p.unit;
+          if (p.mode) state.mode = p.mode;
+          if (p.profile) state.profile = p.profile;
+          if (typeof p.maskIp === 'boolean') state.maskIp = p.maskIp;
+          if (p.theme) state.theme = p.theme;
+          if (p.planDownMbps > 0) state.planDownMbps = p.planDownMbps;
+          if (p.planUpMbps > 0) state.planUpMbps = p.planUpMbps;
+        }
+      } catch (_) {}
+      try {
+        const h = localStorage.getItem(STORAGE_KEY);
+        if (h) {
+          const parsed = JSON.parse(h);
+          state.history = Array.isArray(parsed)
+            ? parsed.filter(x => x && typeof x === "object" && typeof x.downloadMbps === "number" && typeof x.pingMs === "number" && x.timestamp)
+            : [];
+        }
+      } catch (_) {
+        state.history = [];
+      }
+      try {
+        const r = localStorage.getItem(ROOMS_KEY);
+        if (r) state.roomResults = JSON.parse(r) || {};
+      } catch (_) {
+        state.roomResults = {};
+      }
+    }
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify({
+          unit: state.unit,
+          mode: state.mode,
+          profile: state.profile,
+          maskIp: state.maskIp,
+          theme: state.theme,
+          planDownMbps: state.planDownMbps,
+          planUpMbps: state.planUpMbps
+        }));
+      } catch (_) {}
+    }
+
+    function saveHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history.slice(0, 50)));
+      } catch (_) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history.slice(0, 15)));
+        } catch (__) {}
+      }
+    }
+
+    function saveRooms() {
+      try {
+        localStorage.setItem(ROOMS_KEY, JSON.stringify(state.roomResults));
+      } catch (_) {}
+    }
+
+    function formatSpeed(mbps, includeUnit = false) {
+      if (mbps === null || mbps === undefined || Number.isNaN(mbps)) return '—';
+      let val = mbps;
+      let decimals = mbps >= 100 ? 1 : (mbps >= 10 ? 1 : 2);
+      if (state.unit === 'MB/s') {
+        val = mbps / 8;
+        decimals = val >= 10 ? 1 : 2;
+      } else if (state.unit === 'Gbps') {
+        val = mbps / 1000;
+        decimals = 3;
+      }
+      return includeUnit ? `${val.toFixed(decimals)} ${state.unit}` : val.toFixed(decimals);
+    }
+
+    function formatGaugeTick(mbpsVal) {
+      if (mbpsVal === 0) return '0';
+      if (state.unit === 'MB/s') {
+        const mbs = mbpsVal / 8;
+        return mbpsVal === 1000 ? '125+' : (Number.isInteger(mbs) ? String(mbs) : mbs.toFixed(1));
+      }
+      if (state.unit === 'Gbps') {
+        if (mbpsVal === 1000) return '1G+';
+        const gbps = mbpsVal / 1000;
+        return gbps < 0.1 ? gbps.toFixed(2) : gbps.toFixed(1);
+      }
+      return mbpsVal === 1000 ? '1G+' : String(mbpsVal);
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'bg-slate-900 dark:bg-card text-white border-slate-700',
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        warn: 'bg-amber-600 text-white border-amber-500'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium flex items-center gap-2 transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function addLog() { /* Telemetry log panel replaced by Household Capacity panel */ }
+
+    function updateCapacityPanel(downMbps = null, upMbps = null, pingMs = null, jitterMs = null) {
+      const d = downMbps !== null ? downMbps : (state.planDownMbps || 100);
+      const u = upMbps !== null ? upMbps : (state.planUpMbps || 20);
+      const isLive = downMbps !== null;
+
+      const c4k = Math.floor(d / 25);
+      const cHd = Math.floor(d / 6);
+      const cCall = Math.floor(Math.min(d, u !== null ? u : d) / 4);
+
+      document.getElementById("cap4kCount").textContent = `${c4k} Ekran`;
+      document.getElementById("capHdCount").textContent = `${cHd} Ekran`;
+      document.getElementById("capCallCount").textContent = `${cCall} Kişi`;
+
+      const gameEl = document.getElementById("capGameStatus");
+      const diagEl = document.getElementById("capacityDiagnosisText");
+      if (!isLive) {
+        gameEl.textContent = "Test Bekleniyor";
+        diagEl.textContent = `Paket hedefinize (${d} Mbps) göre tahmini kapasite`;
+        return;
+      }
+
+      if (pingMs <= 35 && jitterMs <= 10) {
+        gameEl.textContent = "Aynı Anda İdeal";
+        gameEl.className = "text-sm font-bold mt-1 text-emerald-500";
+        diagEl.textContent = `Ölçülen ${formatSpeed(d, true)} hızla kalabalık ev kullanımında bile akıcı.`;
+      } else if (pingMs <= 70) {
+        gameEl.textContent = "Orta (Dikkat)";
+        gameEl.className = "text-sm font-bold mt-1 text-amber-500";
+        diagEl.textContent = "İndirme sırasında oyunlarda hafif ping artışı olabilir.";
+      } else {
+        gameEl.textContent = "Yüksek Gecikme";
+        gameEl.className = "text-sm font-bold mt-1 text-rose-500";
+        diagEl.textContent = "Yüksek ping nedeniyle aynı anda indirme + oyun önerilmez.";
+      }
+    }
+
+    function maskIpAddress(ip) {
+      if (!ip || ip.includes('Algılanıyor') || ip.includes('Erişilemedi')) return ip;
+      if (!state.maskIp) return ip;
+      if (ip.includes('.')) {
+        const parts = ip.split('.');
+        return `${parts[0]}.${parts[1]}.•••.•••`;
+      }
+      if (ip.includes(':')) {
+        const parts = ip.split(':');
+        return `${parts.slice(0, 2).join(':')}:••••:••••`;
+      }
+      return '•••.•••.•••.•••';
+    }
+
+    function updatePlanSlaUI(downMbps = null, upMbps = null, pingMs = null, jitterMs = null) {
+      const badge = document.getElementById('planSlaBadge');
+      const scorePill = document.getElementById('overallScorePill');
+      if (downMbps === null) {
+        badge.className = 'text-xs font-medium px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-obsidian text-slate-500 dark:text-slate-400 border border-slate-200/80 dark:border-slate-800';
+        badge.textContent = 'Taahhüt karşılaştırması için test başlatın';
+        scorePill.classList.add('hidden');
+        return;
+      }
+
+      // Compute overall 0-100 quality score
+      let score = 100;
+      const downRatio = downMbps / Math.max(1, state.planDownMbps);
+      if (downRatio < 0.85) score -= Math.min(40, Math.round((0.85 - downRatio) * 65));
+      if (pingMs !== null && pingMs > 35) score -= Math.min(25, Math.round((pingMs - 35) * 0.4));
+      if (jitterMs !== null && jitterMs > 8) score -= Math.min(20, Math.round((jitterMs - 8) * 1.1));
+      score = Math.max(10, Math.min(100, score));
+      const letter = score >= 90 ? 'S' : (score >= 80 ? 'A' : (score >= 65 ? 'B' : (score >= 50 ? 'C' : 'D')));
+      scorePill.classList.remove('hidden');
+      scorePill.textContent = `Ağ Skoru: ${score}/100 (${letter})`;
+      scorePill.className = `text-xs font-mono font-bold px-3 py-1.5 rounded-xl border ${score >= 80 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/25' : (score >= 60 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/25' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/25')}`;
+
+      const downPct = Math.round(downRatio * 100);
+      const upPct = upMbps !== null ? Math.round((upMbps / Math.max(1, state.planUpMbps)) * 100) : null;
+      const upText = upPct !== null ? ` • Yükleme %${upPct}` : '';
+      if (downPct >= 80) {
+        badge.className = 'text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30';
+        badge.textContent = `Taahhüt Karşılama: İndirme %${downPct}${upText} (Sağlıklı)`;
+      } else if (downPct >= 50) {
+        badge.className = 'text-xs font-semibold px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30';
+        badge.textContent = `Taahhüt Altında: İndirme %${downPct}${upText} (%${100 - downPct} Kayıp)`;
+      } else {
+        badge.className = 'text-xs font-semibold px-3 py-1.5 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30';
+        badge.textContent = `Ciddi Hız Kaybı: İndirme %${downPct}${upText} (%${100 - downPct} Kayıp!)`;
+      }
+    }
+
+    // =========================================================================
+    // SVG GAUGE GEOMETRY
+    // =========================================================================
+    function polarToCartesian(cx, cy, r, angleDeg) {
+      const rad = (angleDeg * Math.PI) / 180;
+      return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+    }
+
+    function describeArc(cx, cy, r, startAngle, endAngle) {
+      const start = polarToCartesian(cx, cy, r, startAngle);
+      const end = polarToCartesian(cx, cy, r, endAngle);
+      const largeArc = endAngle - startAngle <= 180 ? '0' : '1';
+      return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+    }
+
+    function valueToRatio(mbps) {
+      if (mbps <= 0) return 0;
+      const maxVal = GAUGE_SCALE[GAUGE_SCALE.length - 1];
+      if (mbps >= maxVal) return 1;
+      const segCount = GAUGE_SCALE.length - 1;
+      for (let i = 0; i < segCount; i++) {
+        const low = GAUGE_SCALE[i], high = GAUGE_SCALE[i + 1];
+        if (mbps >= low && mbps <= high) {
+          return (i + (mbps - low) / (high - low)) / segCount;
+        }
+      }
+      return 1;
+    }
+
+    function renderGaugeTicks(isPingPhase = false) {
+      const ticksG = document.getElementById('gaugeTicks');
+      ticksG.innerHTML = '';
+      const segCount = GAUGE_SCALE.length - 1;
+      const pingScale = [0, 20, 40, 80, 120, 180, 250];
+      const activeScale = isPingPhase ? pingScale : GAUGE_SCALE;
+
+      activeScale.forEach((val, idx) => {
+        const angle = START_ANGLE + (idx / segCount) * (END_ANGLE - START_ANGLE);
+        const inner = polarToCartesian(CX, CY, R - 16, angle);
+        const outer = polarToCartesian(CX, CY, R - 23, angle);
+        const labelPos = polarToCartesian(CX, CY, R - 34, angle);
+
+        const tick = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        tick.setAttribute('x1', inner.x);
+        tick.setAttribute('y1', inner.y);
+        tick.setAttribute('x2', outer.x);
+        tick.setAttribute('y2', outer.y);
+        tick.setAttribute('class', 'stroke-slate-400/60 dark:stroke-slate-600');
+        tick.setAttribute('stroke-width', '2');
+        tick.setAttribute('stroke-linecap', 'round');
+        ticksG.appendChild(tick);
+
+        const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        txt.setAttribute('x', labelPos.x);
+        txt.setAttribute('y', labelPos.y + 3);
+        txt.setAttribute('text-anchor', 'middle');
+        txt.setAttribute('class', 'fill-slate-400 dark:fill-slate-500 font-mono text-[9px] font-semibold');
+        txt.textContent = isPingPhase ? (val === 250 ? '250+' : String(val)) : formatGaugeTick(val);
+        ticksG.appendChild(txt);
+      });
+    }
+
+    function initGauge() {
+      document.getElementById('gaugeTrack').setAttribute('d', describeArc(CX, CY, R, START_ANGLE, END_ANGLE));
+      document.getElementById('gaugeInnerRing').setAttribute('d', describeArc(CX, CY, R - 20, START_ANGLE, END_ANGLE));
+      renderGaugeTicks(false);
+      setGaugeDisplay(0, 'download', 'Başlamak için dokunun');
+    }
+
+    function pingToRatio(ms) {
+      const scale = [0, 20, 40, 80, 120, 180, 250];
+      if (ms <= 0) return 0;
+      if (ms >= 250) return 1;
+      const segCount = scale.length - 1;
+      for (let i = 0; i < segCount; i++) {
+        if (ms >= scale[i] && ms <= scale[i + 1]) {
+          return (i + (ms - scale[i]) / (scale[i + 1] - scale[i])) / segCount;
+        }
+      }
+      return 1;
+    }
+
+    let lastGaugePhaseWasPing = false;
+    function setGaugeDisplay(value, phase = 'download', subtext = '') {
+      const isPing = phase === 'ping';
+      if (isPing !== lastGaugePhaseWasPing) {
+        renderGaugeTicks(isPing);
+        lastGaugePhaseWasPing = isPing;
+      }
+
+      const ratio = isPing ? pingToRatio(value) : valueToRatio(value);
+      const angle = START_ANGLE + ratio * (END_ANGLE - START_ANGLE);
+      const arc = document.getElementById('gaugeArc');
+      arc.setAttribute('d', ratio <= 0.002 ? '' : describeArc(CX, CY, R, START_ANGLE, angle));
+
+      const gradMap = { ping: 'url(#gradPing)', download: 'url(#gradDownload)', upload: 'url(#gradUpload)' };
+      const glowMap = { ping: 'rgba(245, 158, 11, 0.35)', download: 'rgba(6, 182, 212, 0.35)', upload: 'rgba(139, 92, 246, 0.35)' };
+      arc.setAttribute('stroke', gradMap[phase] || gradMap.download);
+      document.documentElement.style.setProperty('--glow-color', glowMap[phase] || glowMap.download);
+
+      document.getElementById('gaugeValue').textContent = isPing ? value.toFixed(0) : formatSpeed(value, false);
+      document.getElementById('gaugeUnit').textContent = isPing ? 'ms' : state.unit;
+      if (subtext) document.getElementById('gaugeSubtext').textContent = subtext;
+    }
+
+    // =========================================================================
+    // CHARTS (LIVE THROUGHPUT, PING MONITOR, HISTORY TREND)
+    // =========================================================================
+    function initCharts() {
+      if (typeof Chart === 'undefined') return;
+      const isDark = document.documentElement.classList.contains('dark');
+      const gridColor = isDark ? 'rgba(148, 163, 184, 0.08)' : 'rgba(15, 23, 42, 0.06)';
+      const tickColor = isDark ? '#64748b' : '#94a3b8';
+
+      const prevLiveLabels = liveChart ? [...liveChart.data.labels] : [];
+      const prevLiveDown = liveChart ? [...liveChart.data.datasets[0].data] : [];
+      const prevLiveUp = liveChart ? [...liveChart.data.datasets[1].data] : [];
+
+      if (liveChart) liveChart.destroy();
+      liveChart = new Chart(document.getElementById('liveChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: prevLiveLabels,
+          datasets: [
+            { label: 'İndirme', data: prevLiveDown, borderColor: '#06b6d4', backgroundColor: 'rgba(6, 182, 212, 0.14)', borderWidth: 2.5, pointRadius: 0, tension: 0.35, fill: true },
+            { label: 'Yükleme', data: prevLiveUp, borderColor: '#8b5cf6', backgroundColor: 'rgba(139, 92, 246, 0.14)', borderWidth: 2.5, pointRadius: 0, tension: 0.35, fill: true }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => ctx.parsed.y !== null ? `${ctx.dataset.label}: ${formatSpeed(ctx.parsed.y, true)}` : null
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: tickColor, maxTicksLimit: 6, font: { family: 'JetBrains Mono', size: 10 } } },
+            y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, maxTicksLimit: 5, font: { family: 'JetBrains Mono', size: 10 }, callback: v => formatSpeed(v, false) } }
+          }
+        }
+      });
+
+      const prevPingLabels = pingMonitorChart ? [...pingMonitorChart.data.labels] : [];
+      const prevPingData = pingMonitorChart ? [...pingMonitorChart.data.datasets[0].data] : [];
+
+      if (pingMonitorChart) pingMonitorChart.destroy();
+      pingMonitorChart = new Chart(document.getElementById('pingMonitorChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: prevPingLabels,
+          datasets: [
+            { label: 'Ping (ms)', data: prevPingData, borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.14)', borderWidth: 2, pointRadius: 2, tension: 0.25, fill: true }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: tickColor, maxTicksLimit: 8, font: { family: 'JetBrains Mono', size: 10 } } },
+            y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, font: { family: 'JetBrains Mono', size: 10 } } }
+          }
+        }
+      });
+
+      if (historyTrendChart) historyTrendChart.destroy();
+      historyTrendChart = new Chart(document.getElementById('historyTrendChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            { label: 'İndirme', data: [], borderColor: '#06b6d4', backgroundColor: 'rgba(6, 182, 212, 0.1)', borderWidth: 2, tension: 0.3, fill: true },
+            { label: 'Yükleme', data: [], borderColor: '#8b5cf6', backgroundColor: 'rgba(139, 92, 246, 0.1)', borderWidth: 2, tension: 0.3, fill: true }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: tickColor, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: ctx => ctx.parsed.y !== null ? `${ctx.dataset.label}: ${formatSpeed(ctx.parsed.y, true)}` : null
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: tickColor, maxTicksLimit: 7, font: { size: 10 } } },
+            y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, font: { family: 'JetBrains Mono', size: 10 }, callback: v => formatSpeed(v, false) } }
+          }
+        }
+      });
+      updateHistoryTrendChart();
+    }
+
+    function pushChartSample(type, mbps, elapsedSec) {
+      if (!liveChart) return;
+      liveChart.data.labels.push(`${elapsedSec.toFixed(1)}s`);
+      liveChart.data.datasets[0].data.push(type === 'download' ? mbps : null);
+      liveChart.data.datasets[1].data.push(type === 'upload' ? mbps : null);
+      liveChart.update('none');
+    }
+
+    function resetChart() {
+      if (!liveChart) return;
+      liveChart.data.labels = [];
+      liveChart.data.datasets[0].data = [];
+      liveChart.data.datasets[1].data = [];
+      liveChart.update('none');
+    }
+
+    function updateHistoryTrendChart() {
+      if (!historyTrendChart) return;
+      const recent = [...state.history].slice(0, 15).reverse();
+      historyTrendChart.data.labels = recent.map(r => new Date(r.timestamp).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }));
+      historyTrendChart.data.datasets[0].data = recent.map(r => r.downloadMbps);
+      historyTrendChart.data.datasets[1].data = recent.map(r => r.uploadMbps ?? null);
+      historyTrendChart.update();
+    }
+
+    // =========================================================================
+    // NETWORK METADATA & DEVICE CONNECTION INFO
+    // =========================================================================
+    async function fetchConnectionMeta() {
+      try {
+        const res = await fetch('https://speed.cloudflare.com/meta', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          state.meta.ip = data.clientIp || 'Bilinmiyor';
+          state.meta.isp = data.asOrganization || (data.asn ? `AS${data.asn}` : 'Bilinmiyor');
+          state.meta.city = data.city || '';
+          state.meta.country = data.country || '';
+          state.meta.colo = data.colo ? `Cloudflare (${data.colo})` : 'Cloudflare Edge';
+          renderMeta();
+          return;
+        }
+      } catch (_) {}
+
+      try {
+        const res = await fetch('https://ipapi.co/json/', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          state.meta.ip = data.ip || 'Bilinmiyor';
+          state.meta.isp = data.org || data.asn || 'Bilinmiyor';
+          state.meta.city = data.city || '';
+          state.meta.country = data.country_name || data.country || '';
+          state.meta.colo = 'Genel CDN (Otomatik)';
+          renderMeta();
+          return;
+        }
+      } catch (_) {}
+
+      try {
+        const res = await fetch('https://ipwho.is/', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success !== false) {
+            state.meta.ip = data.ip || 'Bilinmiyor';
+            state.meta.isp = (data.connection && (data.connection.isp || data.connection.org)) || 'Bilinmiyor';
+            state.meta.city = data.city || '';
+            state.meta.country = data.country || '';
+            state.meta.colo = 'Çoklu CDN (Otomatik)';
+            renderMeta();
+            return;
+          }
+        }
+      } catch (_) {}
+
+      state.meta.ip = 'Erişilemedi';
+      state.meta.isp = 'Algılanamadı';
+      state.meta.colo = 'Bağlantı Yok';
+      renderMeta();
+    }
+
+    function renderMeta() {
+      document.getElementById('infoIsp').textContent = state.meta.isp;
+      document.getElementById('infoServer').textContent = state.meta.colo;
+      const loc = [state.meta.city, state.meta.country].filter(Boolean).join(', ');
+      document.getElementById('infoLocation').textContent = loc || state.meta.colo;
+      document.getElementById('infoIp').textContent = maskIpAddress(state.meta.ip);
+
+      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      const el = document.getElementById('deviceNetInfo');
+      if (conn) {
+        el.textContent = `Ağ Tipi: ${(conn.effectiveType || 'bilinmiyor').toUpperCase()} | Tahmini RTT: ${conn.rtt || 0} ms | Çevrimiçi: ${navigator.onLine ? 'Evet' : 'Hayır'}`;
+      } else {
+        el.textContent = `Çevrimiçi Durum: ${navigator.onLine ? 'Bağlı' : 'Çevrimdışı'}`;
+      }
+    }
+
+    // =========================================================================
+    // ISP THROTTLING DETECTOR & REAL DOWNLOAD TIME CALCULATOR
+    // =========================================================================
+    function formatDurationSec(sec) {
+      if (!Number.isFinite(sec) || sec <= 0) return "—";
+      if (sec < 60) return `${Math.round(sec)} sn`;
+      const mins = Math.floor(sec / 60);
+      const remSec = Math.round(sec % 60);
+      if (mins < 60) return `${mins} dk ${remSec} sn`;
+      const hrs = Math.floor(mins / 60);
+      const remMin = mins % 60;
+      return `${hrs} sa ${remMin} dk`;
+    }
+
+    function renderDownloadEta(downMbps = null, upMbps = null) {
+      const effectiveDown = downMbps || state.planDownMbps || 100;
+      const effectiveUp = upMbps || state.planUpMbps || 20;
+      const isMeasured = downMbps !== null;
+      document.getElementById("etaSourceBadge").textContent = isMeasured
+        ? `Ölçülen Hız: ${formatSpeed(effectiveDown, true)}`
+        : `Paket Hedefi: ${effectiveDown} Mbps`;
+
+      const items = [
+        { label: "50 GB Oyun Güncellemesi", sizeMb: 50000, speedMbps: effectiveDown, icon: "gamepad-2", color: "text-cyan-500" },
+        { label: "15 GB 4K Film", sizeMb: 15000, speedMbps: effectiveDown, icon: "film", color: "text-violet-500" },
+        { label: "1 GB Dosya İndirme", sizeMb: 1000, speedMbps: effectiveDown, icon: "file-down", color: "text-emerald-500" },
+        { label: "500 MB Video Yükleme", sizeMb: 500, speedMbps: effectiveUp, icon: "upload-cloud", color: "text-amber-500" }
+      ];
+
+      document.getElementById("downloadEtaGrid").innerHTML = items.map(it => {
+        const secs = (it.sizeMb * 8) / Math.max(0.5, it.speedMbps);
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800 flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-white dark:bg-card border border-slate-200 dark:border-slate-800 flex items-center justify-center ${it.color} shrink-0">
+              <i data-lucide="${it.icon}" class="w-4 h-4"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${it.label}</div>
+              <div class="font-mono text-sm font-bold">${formatDurationSec(secs)}</div>
+            </div>
+          </div>`;
+      }).join("");
+      safeRefreshIcons();
+    }
+
+    async function measureShortDownload(url, durationMs = 3200, wireScaleDefault = 1.0) {
+      const start = performance.now();
+      let bytes = 0;
+      let wireScale = wireScaleDefault;
+      const ctrl = new AbortController();
+      const timeout = setTimeout(() => ctrl.abort(), durationMs + 1500);
+      try {
+        while ((performance.now() - start) < durationMs) {
+          const reqUrl = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}_${Math.random()}`;
+          const res = await fetch(reqUrl, { cache: "no-store", signal: ctrl.signal });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const reader = res.body ? res.body.getReader() : null;
+          let decompressed = 0;
+          if (reader) {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              decompressed += value.byteLength;
+              bytes += value.byteLength * wireScale;
+              if ((performance.now() - start) >= durationMs) {
+                reader.cancel().catch(() => {});
+                break;
+              }
+            }
+          } else {
+            const buf = await res.arrayBuffer();
+            decompressed = buf.byteLength;
+            bytes += buf.byteLength * wireScale;
+          }
+          const entries = performance.getEntriesByName(reqUrl);
+          if (entries.length && wireScaleDefault !== 1.0) {
+            const e = entries[entries.length - 1];
+            if (e.encodedBodySize > 0 && decompressed > 0) wireScale = e.encodedBodySize / decompressed;
+          }
+        }
+      } catch (err) {
+        if (bytes === 0) throw err;
+      } finally {
+        clearTimeout(timeout);
+      }
+      const sec = Math.max(0.25, (performance.now() - start) / 1000);
+      return (bytes * 8) / (sec * 1e6);
+    }
+
+    async function runThrottleTest() {
+      if (state.throttleRunning) return;
+      state.throttleRunning = true;
+      const btn = document.getElementById("btnRunThrottleTest");
+      const btnText = document.getElementById("throttleBtnText");
+      btn.disabled = true;
+      btnText.textContent = "Test A (Cloudflare) ölçülüyor...";
+      document.getElementById("throttleSpeedA").textContent = "...";
+      document.getElementById("throttleSpeedB").textContent = "...";
+      document.getElementById("throttleSpeedC").textContent = "...";
+      document.getElementById("throttleVerdict").textContent = "3 kaynak karşılaştırılıyor...";
+
+      let speedA = null;
+      let speedB = null;
+      let speedC = null;
+
+      try {
+        speedA = await measureShortDownload("https://speed.cloudflare.com/__down?bytes=10000000", 2800, 1.0);
+        document.getElementById("throttleSpeedA").textContent = formatSpeed(speedA, true);
+      } catch (_) {
+        try {
+          speedA = await measureShortDownload("https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm", 2800, 0.325);
+          document.getElementById("throttleSpeedA").textContent = `${formatSpeed(speedA, true)} (unpkg)`;
+        } catch (__) {
+          document.getElementById("throttleSpeedA").textContent = "Erişilemedi";
+        }
+      }
+
+      btnText.textContent = "Test B (jsDelivr) ölçülüyor...";
+      try {
+        speedB = await measureShortDownload("https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm", 2800, 0.325);
+        document.getElementById("throttleSpeedB").textContent = formatSpeed(speedB, true);
+      } catch (_) {
+        document.getElementById("throttleSpeedB").textContent = "Erişilemedi";
+      }
+
+      btnText.textContent = "Test C (CDNJS) ölçülüyor...";
+      try {
+        speedC = await measureShortDownload("https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js", 2500, 0.25);
+        document.getElementById("throttleSpeedC").textContent = formatSpeed(speedC, true);
+      } catch (_) {
+        document.getElementById("throttleSpeedC").textContent = "Erişilemedi";
+      }
+
+      state.throttleRunning = false;
+      btn.disabled = false;
+      btnText.textContent = "Tekrar Karşılaştır";
+
+      const verdictEl = document.getElementById("throttleVerdict");
+      const diffEl = document.getElementById("throttleDiffNote");
+
+      if (speedA === null || speedB === null) {
+        verdictEl.textContent = "Karşılaştırma Tamamlanamadı";
+        verdictEl.className = "text-sm font-bold mt-1 text-amber-500";
+        diffEl.textContent = "Sunuculardan birine erişilemedi";
+        return;
+      }
+
+      const validReal = [speedB, speedC].filter(v => v !== null);
+      const bestReal = validReal.length ? Math.max(...validReal) : speedB;
+      const ratio = bestReal / Math.max(0.1, speedA);
+      const diffPct = Math.round((1 - ratio) * 100);
+
+      if (ratio >= 0.8) {
+        verdictEl.textContent = "Kısıtlama Yok (Adil Hat)";
+        verdictEl.className = "text-sm font-bold mt-1 text-emerald-500";
+        diffEl.textContent = `Gerçek CDN hızı test sunucusuyla uyumlu (%${Math.round(ratio * 100)})`;
+      } else if (ratio >= 0.55) {
+        verdictEl.textContent = "Hafif CDN Yavaşlaması";
+        verdictEl.className = "text-sm font-bold mt-1 text-amber-500";
+        diffEl.textContent = `Gerçek CDN trafiği %${diffPct} daha yavaş`;
+      } else {
+        verdictEl.textContent = "Olası İSS Kısıtlaması (Throttling)";
+        verdictEl.className = "text-sm font-bold mt-1 text-rose-500";
+        diffEl.textContent = `Hız testine göre gerçek trafik %${diffPct} daha düşük!`;
+      }
+
+      renderDownloadEta(speedB, state.lastResult ? state.lastResult.uploadMbps : null);
+      showToast("İSS kısıtlama karşılaştırması tamamlandı!", "success");
+    }
+
+    // =========================================================================
+    // REAL SPEEDTEST ENGINE (SLIDING WINDOW + EMA SMOOTHING)
+    // =========================================================================
+    function median(arr) {
+      if (!arr.length) return 0;
+      const sorted = [...arr].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+
+    function calcJitter(rtts) {
+      if (rtts.length < 2) return 0;
+      let diffSum = 0;
+      for (let i = 1; i < rtts.length; i++) diffSum += Math.abs(rtts[i] - rtts[i - 1]);
+      return diffSum / (rtts.length - 1);
+    }
+
+    function computeRollingMbps(windowEvents, now, windowMs = 1200) {
+      const cutoff = now - windowMs;
+      while (windowEvents.length > 0 && windowEvents[0].t < cutoff) {
+        windowEvents.shift();
+      }
+      if (windowEvents.length === 0) return null;
+      let sumBytes = 0;
+      for (let i = 0; i < windowEvents.length; i++) sumBytes += windowEvents[i].bytes;
+      const spanSec = Math.max(0.35, (now - windowEvents[0].t) / 1000);
+      return (sumBytes * 8) / (spanSec * 1e6);
+    }
+
+    async function measureSinglePing(url, signal, timeoutMs = 4500, extraHeaders = null) {
+      clearResourceTimingsIfFull();
+      const reqUrl = `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}_${Math.random()}`;
+      const linked = createLinkedAbort(signal, timeoutMs);
+      const t0 = performance.now();
+      try {
+        const res = await fetch(reqUrl, { method: 'GET', cache: 'no-store', headers: extraHeaders || undefined, signal: linked.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await res.arrayBuffer();
+      } finally {
+        linked.cleanup();
+      }
+      const fallbackRtt = performance.now() - t0;
+      const entries = performance.getEntriesByName(reqUrl);
+      if (entries.length) {
+        const e = entries[entries.length - 1];
+        if (e.responseStart > 0 && e.requestStart > 0) {
+          return Math.max(1, e.responseStart - e.requestStart);
+        }
+      }
+      return fallbackRtt;
+    }
+
+    const SPEED_SOURCES = {
+      cloudflare: {
+        name: 'Cloudflare Edge',
+        pingUrl: 'https://speed.cloudflare.com/__down?bytes=0',
+        downUrl: (size, t) => `https://speed.cloudflare.com/__down?bytes=${size}&t=${t}`,
+        wireScale: 1.0,
+        supportsUpload: true
+      },
+      jsdelivr: {
+        name: 'jsDelivr Multi-CDN',
+        pingUrl: 'https://cdn.jsdelivr.net/npm/lucide@0.460.0/package.json',
+        downUrl: (size, t) => `https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm?t=${t}`,
+        wireScale: 0.325,
+        supportsUpload: false
+      },
+      unpkg: {
+        name: 'unpkg Global CDN',
+        pingUrl: 'https://unpkg.com/lucide@0.460.0/package.json',
+        downUrl: (size, t) => `https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm?t=${t}`,
+        wireScale: 0.325,
+        supportsUpload: false
+      },
+      google: {
+        name: 'Google Hosted CDN',
+        pingUrl: 'https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js',
+        downUrl: (size, t) => `https://ajax.googleapis.com/ajax/libs/threejs/r84/three.min.js?t=${t}`,
+        wireScale: 0.25,
+        supportsUpload: false
+      }
+    };
+
+    async function runPingPhase(signal, sourceKey) {
+      const src = SPEED_SOURCES[sourceKey] || SPEED_SOURCES.cloudflare;
+      const count = state.profile === 'quick' ? 8 : (state.profile === 'deep' ? 16 : 12);
+      const pingUrl = src.pingUrl;
+
+      const rtts = [];
+      let failures = 0;
+
+      for (let w = 0; w < 2; w++) {
+        if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        try { await measureSinglePing(pingUrl, signal); } catch (err) { if (err.name === 'AbortError') throw err; }
+      }
+
+      for (let i = 0; i < count; i++) {
+        if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        try {
+          const rtt = await measureSinglePing(pingUrl, signal);
+          rtts.push(rtt);
+          const curMed = median(rtts);
+          setGaugeDisplay(curMed, 'ping', `Gecikme ölçülüyor (${i + 1}/${count})`);
+          document.getElementById('valPing').textContent = curMed.toFixed(0);
+          document.getElementById('valJitter').textContent = calcJitter(rtts).toFixed(1);
+        } catch (err) {
+          if (err.name === 'AbortError') throw err;
+          failures++;
+        }
+        updateOverallProgress(5 + ((i + 1) / count) * 15);
+      }
+
+      if (!rtts.length) throw new Error('Ping ölçümü başarısız oldu.');
+      const med = median(rtts);
+      const minRtt = Math.min(...rtts);
+      const maxRtt = Math.max(...rtts);
+      const jit = calcJitter(rtts);
+      const loss = (failures / count) * 100;
+
+      document.getElementById('valPing').textContent = med.toFixed(0);
+      document.getElementById('subPing').textContent = `Min ${minRtt.toFixed(0)} / Max ${maxRtt.toFixed(0)} ms`;
+      document.getElementById('valJitter').textContent = jit.toFixed(1);
+      document.getElementById('subJitter').textContent = `Kayıp: %${loss.toFixed(1)}`;
+
+      addLog(`Gecikme (HTTP RTT): Medyan ${med.toFixed(1)} ms, Jitter ${jit.toFixed(1)} ms, Kayıp %${loss.toFixed(1)}`, 'amber');
+      return { ping: med, jitter: jit, loss, minRtt, maxRtt };
+    }
+
+    async function runDownloadPhase(signal, sourceKey) {
+      const src = SPEED_SOURCES[sourceKey] || SPEED_SOURCES.cloudflare;
+      const useFallbackEndpoint = !src.supportsUpload;
+      const profileCfg = {
+        quick: { durationMs: 5500, chunks: [1_000_000, 4_000_000, 10_000_000, 20_000_000] },
+        standard: { durationMs: 9000, chunks: [1_000_000, 4_000_000, 10_000_000, 20_000_000] },
+        deep: { durationMs: 14000, chunks: [2_000_000, 8_000_000, 15_000_000, 25_000_000] }
+      }[state.profile];
+
+      const streams = state.mode === 'multi' ? 3 : 1;
+      const loadedRtts = [];
+      const windowEvents = [];
+      let peakMbps = 0;
+      let displayMbps = 0;
+      let totalWireBytes = 0;
+      let wireScale = src.wireScale;
+
+      const phaseStart = performance.now();
+      const warmupCutoffMs = 1000;
+      let steadyBytes = 0;
+      let steadyStart = null;
+      let downloadActive = true;
+
+      const pingUrl = src.pingUrl;
+
+      (async () => {
+        while (downloadActive && !signal.aborted) {
+          try {
+            const rtt = await measureSinglePing(pingUrl, signal);
+            if (downloadActive) loadedRtts.push(rtt);
+          } catch (_) {}
+          await new Promise(r => setTimeout(r, 900));
+        }
+      })();
+
+      const uiTicker = setInterval(() => {
+        if (!downloadActive || signal.aborted) return;
+        const now = performance.now();
+        const elapsedMs = now - phaseStart;
+        document.getElementById('dataUsedBadge').textContent = `${(totalWireBytes / 1e6).toFixed(1)} MB`;
+
+        const rawWindowMbps = computeRollingMbps(windowEvents, now, 1200);
+        if (rawWindowMbps !== null && rawWindowMbps > 0 && Number.isFinite(rawWindowMbps)) {
+          const clamped = (displayMbps > 1 && elapsedMs > 700)
+            ? Math.min(rawWindowMbps, displayMbps * 2.2)
+            : rawWindowMbps;
+
+          displayMbps = displayMbps === 0 ? clamped : (displayMbps * 0.72 + clamped * 0.28);
+
+          if (elapsedMs > 600 && displayMbps > peakMbps) peakMbps = displayMbps;
+
+          setGaugeDisplay(displayMbps, 'download', 'İndirme hızı ölçülüyor...');
+          document.getElementById('valDownload').textContent = formatSpeed(displayMbps, false);
+          document.getElementById('subDownload').textContent = `Zirve: ${formatSpeed(Math.max(peakMbps, displayMbps), true)}`;
+          pushChartSample('download', displayMbps, elapsedMs / 1000);
+        }
+        const pct = Math.min(1, elapsedMs / profileCfg.durationMs);
+        updateOverallProgress(20 + pct * 40);
+      }, 160);
+
+      async function streamWorker(workerId) {
+        if (workerId > 0) await new Promise(r => setTimeout(r, workerId * 120));
+        let chunkIdx = 0;
+        let retries = 0;
+        while (!signal.aborted && (performance.now() - phaseStart) < profileCfg.durationMs) {
+          const size = profileCfg.chunks[Math.min(chunkIdx, profileCfg.chunks.length - 1)];
+          chunkIdx++;
+          const url = src.downUrl(size, `${Date.now()}_${workerId}_${chunkIdx}`);
+
+          try {
+            const res = await fetch(url, { cache: 'no-store', signal });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const reader = res.body ? res.body.getReader() : null;
+            let chunkDecompressed = 0;
+
+            if (reader) {
+              while (!signal.aborted) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                const now = performance.now();
+                chunkDecompressed += value.byteLength;
+                const scaledBytes = value.byteLength * wireScale;
+                totalWireBytes += scaledBytes;
+                windowEvents.push({ t: now, bytes: scaledBytes });
+
+                if (now - phaseStart >= warmupCutoffMs) {
+                  if (steadyStart === null) steadyStart = now;
+                  steadyBytes += scaledBytes;
+                }
+                if ((now - phaseStart) >= profileCfg.durationMs) {
+                  reader.cancel().catch(() => {});
+                  break;
+                }
+              }
+            } else {
+              const buf = await res.arrayBuffer();
+              const now = performance.now();
+              chunkDecompressed = buf.byteLength;
+              const scaledBytes = buf.byteLength * wireScale;
+              totalWireBytes += scaledBytes;
+              windowEvents.push({ t: now, bytes: scaledBytes });
+            }
+
+            const entries = performance.getEntriesByName(url);
+            if (entries.length && useFallbackEndpoint) {
+              const e = entries[entries.length - 1];
+              if (e.encodedBodySize > 0 && chunkDecompressed > 0) {
+                wireScale = e.encodedBodySize / chunkDecompressed;
+              }
+            }
+          } catch (err) {
+            if (err.name === 'AbortError') throw err;
+            retries++;
+            if (retries > 2) break;
+            await new Promise(r => setTimeout(r, 250));
+          }
+        }
+      }
+
+      const dlWatchdog = setTimeout(() => { downloadActive = false; }, profileCfg.durationMs + 1500);
+      try {
+        await Promise.all(Array.from({ length: streams }, (_, i) => streamWorker(i)));
+      } finally {
+        clearTimeout(dlWatchdog);
+        downloadActive = false;
+        clearInterval(uiTicker);
+      }
+
+      document.getElementById('dataUsedBadge').textContent = `${(totalWireBytes / 1e6).toFixed(1)} MB`;
+
+      if (totalWireBytes === 0) {
+        throw new Error('İndirme sunucusundan veri alınamadı (CORS veya ağ engeli).');
+      }
+
+      let finalDown = 0;
+      if (steadyStart !== null && (performance.now() - steadyStart) > 1000 && steadyBytes > 0) {
+        finalDown = (steadyBytes * 8) / (((performance.now() - steadyStart) / 1000) * 1e6);
+      } else {
+        finalDown = (totalWireBytes * 8) / (Math.max(0.2, (performance.now() - phaseStart) / 1000) * 1e6);
+      }
+
+      const finalPeak = Math.max(peakMbps, finalDown);
+      document.getElementById('valDownload').textContent = formatSpeed(finalDown, false);
+      document.getElementById('subDownload').textContent = `Zirve: ${formatSpeed(finalPeak, true)}`;
+      addLog(`İndirme tamamlandı: ${formatSpeed(finalDown, true)} (${(totalWireBytes / 1e6).toFixed(1)} MB aktarıldı)`, 'cyan');
+
+      return { downloadMbps: finalDown, peakDownMbps: finalPeak, loadedRtts, bytesUsed: totalWireBytes };
+    }
+
+    function createRandomPayload(bytes) {
+      const arr = new Uint8Array(bytes);
+      for (let i = 0; i < bytes; i += 65536) {
+        const slice = arr.subarray(i, Math.min(i + 65536, bytes));
+        crypto.getRandomValues(slice);
+      }
+      return new Blob([arr]);
+    }
+
+    async function runUploadPhase(signal, sourceKey, downBytesUsed, measuredDownMbps) {
+      const src = SPEED_SOURCES[sourceKey] || SPEED_SOURCES.cloudflare;
+      if (!src.supportsUpload) {
+        document.getElementById('valUpload').textContent = 'Ölçülemedi';
+        document.getElementById('subUpload').textContent = 'CORS kısıtlaması (önizleme)';
+        addLog('Yükleme atlandı: Cloudflare yükleme uç noktası bu ortamda CORS ile engellendiği için yanlış sonuç üretilmedi.', 'amber');
+        return { uploadMbps: null, peakUpMbps: null, bytesUsed: 0 };
+      }
+
+      let adaptiveChunkBytes = 1_000_000;
+      if (measuredDownMbps < 15) adaptiveChunkBytes = 256_000;
+      else if (measuredDownMbps < 60) adaptiveChunkBytes = 512_000;
+      else if (measuredDownMbps >= 200) adaptiveChunkBytes = 2_000_000;
+
+      const durationMs = state.profile === 'quick' ? 5000 : (state.profile === 'deep' ? 12000 : 8000);
+      const uploadUrl = 'https://speed.cloudflare.com/__up';
+      const streams = state.mode === 'multi' ? 2 : 1;
+      const payload = createRandomPayload(adaptiveChunkBytes);
+
+      let peakMbps = 0;
+      let displayMbps = 0;
+      let totalAckedBytes = 0;
+      const ackedWindow = [];
+      const inFlight = new Map();
+      const phaseStart = performance.now();
+      let uploadActive = true;
+
+      const uiTicker = setInterval(() => {
+        if (!uploadActive || signal.aborted) return;
+        const now = performance.now();
+        const elapsedMs = now - phaseStart;
+
+        let inFlightSum = 0;
+        inFlight.forEach(v => { inFlightSum += v; });
+        document.getElementById('dataUsedBadge').textContent = `${((downBytesUsed + totalAckedBytes + inFlightSum) / 1e6).toFixed(1)} MB`;
+
+        const windowMbps = computeRollingMbps(ackedWindow, now, 1400);
+        if (windowMbps !== null && windowMbps > 0 && Number.isFinite(windowMbps)) {
+          const clamped = (displayMbps > 1 && elapsedMs > 700)
+            ? Math.min(windowMbps, displayMbps * 2.2)
+            : windowMbps;
+          displayMbps = displayMbps === 0 ? clamped : (displayMbps * 0.72 + clamped * 0.28);
+          if (elapsedMs > 600 && displayMbps > peakMbps) peakMbps = displayMbps;
+
+          setGaugeDisplay(displayMbps, 'upload', 'Yükleme hızı ölçülüyor...');
+          document.getElementById('valUpload').textContent = formatSpeed(displayMbps, false);
+          document.getElementById('subUpload').textContent = `Zirve: ${formatSpeed(Math.max(peakMbps, displayMbps), true)}`;
+          pushChartSample('upload', displayMbps, elapsedMs / 1000);
+        } else if (displayMbps > 0) {
+          setGaugeDisplay(displayMbps, 'upload', 'Yükleme hızı ölçülüyor...');
+        }
+
+        const pct = Math.min(1, elapsedMs / durationMs);
+        updateOverallProgress(60 + pct * 38);
+      }, 160);
+
+      function uploadWorker(workerId) {
+        return new Promise((resolve, reject) => {
+          function next() {
+            if (signal.aborted) return reject(new DOMException('Aborted', 'AbortError'));
+            if ((performance.now() - phaseStart) >= durationMs) return resolve();
+
+            const xhr = new XMLHttpRequest();
+            state.activeXhrs.push(xhr);
+            inFlight.set(xhr, 0);
+            xhr.open('POST', `${uploadUrl}?t=${Date.now()}_${workerId}`, true);
+            xhr.timeout = 8000;
+
+            xhr.upload.onprogress = (e) => {
+              if (e.lengthComputable) {
+                inFlight.set(xhr, Math.min(e.loaded, adaptiveChunkBytes * 0.85));
+              }
+              if ((performance.now() - phaseStart) >= durationMs + 900) {
+                try { xhr.abort(); } catch (_) {}
+              }
+            };
+
+            xhr.onload = () => {
+              inFlight.delete(xhr);
+              state.activeXhrs = state.activeXhrs.filter(x => x !== xhr);
+              if (xhr.status >= 200 && xhr.status < 300) {
+                totalAckedBytes += adaptiveChunkBytes;
+                ackedWindow.push({ t: performance.now(), bytes: adaptiveChunkBytes });
+              }
+              next();
+            };
+
+            xhr.onerror = () => {
+              inFlight.delete(xhr);
+              state.activeXhrs = state.activeXhrs.filter(x => x !== xhr);
+              resolve();
+            };
+            xhr.ontimeout = () => {
+              inFlight.delete(xhr);
+              state.activeXhrs = state.activeXhrs.filter(x => x !== xhr);
+              resolve();
+            };
+            xhr.onabort = () => {
+              inFlight.delete(xhr);
+              state.activeXhrs = state.activeXhrs.filter(x => x !== xhr);
+              if (signal.aborted) reject(new DOMException('Aborted', 'AbortError'));
+              else resolve();
+            };
+            xhr.send(payload);
+          }
+          setTimeout(next, workerId * 120);
+        });
+      }
+
+      const ulWatchdog = setTimeout(() => {
+        uploadActive = false;
+        state.activeXhrs.forEach(x => { try { x.abort(); } catch (_) {} });
+      }, durationMs + 1400);
+      try {
+        await Promise.all(Array.from({ length: streams }, (_, i) => uploadWorker(i)));
+      } finally {
+        clearTimeout(ulWatchdog);
+        uploadActive = false;
+        clearInterval(uiTicker);
+      }
+
+      if (totalAckedBytes === 0) {
+        document.getElementById('valUpload').textContent = 'Ölçülemedi';
+        document.getElementById('subUpload').textContent = 'Sunucu erişimi engellendi';
+        addLog('Yükleme ölçülemedi: Sunucu isteği reddetti veya CORS engeli oluştu.', 'rose');
+        return { uploadMbps: null, peakUpMbps: null, bytesUsed: 0 };
+      }
+
+      const elapsedSec = Math.max(0.1, (performance.now() - phaseStart) / 1000);
+      const finalUp = (totalAckedBytes * 8) / (elapsedSec * 1e6);
+      const finalPeak = Math.max(peakMbps, finalUp);
+
+      document.getElementById('valUpload').textContent = formatSpeed(finalUp, false);
+      document.getElementById('subUpload').textContent = `Zirve: ${formatSpeed(finalPeak, true)}`;
+      addLog(`Yükleme tamamlandı: ${formatSpeed(finalUp, true)} (${(totalAckedBytes / 1e6).toFixed(1)} MB doğrulandı)`, 'violet');
+
+      return { uploadMbps: finalUp, peakUpMbps: finalPeak, bytesUsed: totalAckedBytes };
+    }
+
+    // =========================================================================
+    // QUALITY SCORES & APP EXPERIENCE MATRIX
+    // =========================================================================
+    function evaluateScores(downMbps, upMbps, pingMs, jitterMs, loadedRtts) {
+      const setBadge = (id, label, level) => {
+        const el = document.getElementById(id);
+        const styles = {
+          great: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+          good: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400',
+          fair: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+          poor: 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+        };
+        el.className = `px-2.5 py-0.5 rounded-full text-xs font-semibold ${styles[level]}`;
+        el.textContent = label;
+      };
+
+      if (downMbps >= 50) {
+        setBadge('scoreStreamBadge', 'Mükemmel', 'great');
+        document.getElementById('scoreStreamDesc').textContent = 'Aynı anda birden fazla 4K HDR yayın için fazlasıyla yeterli.';
+      } else if (downMbps >= 25) {
+        setBadge('scoreStreamBadge', 'İyi', 'good');
+        document.getElementById('scoreStreamDesc').textContent = 'Tek cihazda akıcı 4K UHD video akışı desteklenir.';
+      } else if (downMbps >= 10) {
+        setBadge('scoreStreamBadge', 'Orta', 'fair');
+        document.getElementById('scoreStreamDesc').textContent = '1080p HD akıcı; 4K yayınlarda ön yükleme gecikmesi olabilir.';
+      } else {
+        setBadge('scoreStreamBadge', 'Zayıf', 'poor');
+        document.getElementById('scoreStreamDesc').textContent = '720p önerilir; yüksek çözünürlükte donma yaşanabilir.';
+      }
+
+      if (pingMs <= 30 && jitterMs <= 8) {
+        setBadge('scoreGameBadge', 'Mükemmel', 'great');
+        document.getElementById('scoreGameDesc').textContent = `Rekabetçi FPS ve gerçek zamanlı oyunlar için ideal (${pingMs.toFixed(0)} ms).`;
+      } else if (pingMs <= 60 && jitterMs <= 18) {
+        setBadge('scoreGameBadge', 'İyi', 'good');
+        document.getElementById('scoreGameDesc').textContent = `Çoğu çevrimiçi oyun için akıcı tepki süresi (${pingMs.toFixed(0)} ms).`;
+      } else if (pingMs <= 100) {
+        setBadge('scoreGameBadge', 'Orta', 'fair');
+        document.getElementById('scoreGameDesc').textContent = `Yüksek gecikme veya jitter (${jitterMs.toFixed(1)} ms) anlık takılma yaratabilir.`;
+      } else {
+        setBadge('scoreGameBadge', 'Zayıf', 'poor');
+        document.getElementById('scoreGameDesc').textContent = `Yüksek ping (${pingMs.toFixed(0)} ms) nedeniyle gecikme hissedilir.`;
+      }
+
+      if (upMbps === null) {
+        const el = document.getElementById('scoreCallBadge');
+        el.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500';
+        el.textContent = 'Ölçülemedi';
+        document.getElementById('scoreCallDesc').textContent = 'Yükleme hızı ölçülemediği için tam değerlendirme yapılamadı.';
+      } else if (upMbps >= 15 && downMbps >= 15 && pingMs <= 60) {
+        setBadge('scoreCallBadge', 'Mükemmel', 'great');
+        document.getElementById('scoreCallDesc').textContent = 'HD çoklu toplantılar ve ekran paylaşımı için çok kararlı.';
+      } else if (upMbps >= 5 && downMbps >= 5 && pingMs <= 100) {
+        setBadge('scoreCallBadge', 'İyi', 'good');
+        document.getElementById('scoreCallDesc').textContent = 'Zoom ve Teams görüşmeleri için yeterli bant genişliği.';
+      } else if (upMbps >= 2) {
+        setBadge('scoreCallBadge', 'Orta', 'fair');
+        document.getElementById('scoreCallDesc').textContent = 'Düşük yükleme hızı nedeniyle kamera kalitesi düşebilir.';
+      } else {
+        setBadge('scoreCallBadge', 'Zayıf', 'poor');
+        document.getElementById('scoreCallDesc').textContent = 'Görüntü kapatılarak yalnızca sesli görüşme önerilir.';
+      }
+
+      let bloatGrade = 'A';
+      let bloatLevel = 'great';
+      if (loadedRtts && loadedRtts.length > 0) {
+        const delta = Math.max(0, median(loadedRtts) - pingMs);
+        if (delta <= 10) { bloatGrade = 'A+'; bloatLevel = 'great'; }
+        else if (delta <= 25) { bloatGrade = 'A'; bloatLevel = 'great'; }
+        else if (delta <= 50) { bloatGrade = 'B'; bloatLevel = 'good'; }
+        else if (delta <= 100) { bloatGrade = 'C'; bloatLevel = 'fair'; }
+        else { bloatGrade = 'D'; bloatLevel = 'poor'; }
+        document.getElementById('scoreBloatDesc').textContent = `Yük altında +${delta.toFixed(0)} ms ek gecikme ölçüldü.`;
+      } else {
+        document.getElementById('scoreBloatDesc').textContent = 'Yük altında gecikme artışı normal aralıkta.';
+      }
+      setBadge('scoreBloatBadge', bloatGrade, bloatLevel);
+      renderAppMatrix(downMbps, upMbps, pingMs, jitterMs);
+      renderDownloadEta(downMbps, upMbps);
+      updateCapacityPanel(downMbps, upMbps, pingMs, jitterMs);
+      updatePlanSlaUI(downMbps, upMbps, pingMs, jitterMs);
+      return bloatGrade;
+    }
+
+    function renderAppMatrix(down = null, up = null, ping = null, jitter = null) {
+      const apps = [
+        { name: 'Netflix / YouTube 4K', icon: 'tv', reqDown: 25, reqPing: 150, desc: 'Ultra HD HDR akış' },
+        { name: 'Valorant / CS2', icon: 'crosshair', reqDown: 5, reqPing: 45, reqJitter: 12, desc: 'Rekabetçi FPS' },
+        { name: 'Zoom / Teams HD', icon: 'video', reqDown: 8, reqUp: 5, reqPing: 90, desc: 'Çoklu görüntülü toplantı' },
+        { name: 'Twitch / Kick Yayın', icon: 'radio', reqDown: 10, reqUp: 8, reqPing: 80, desc: '1080p 60fps canlı yayın' },
+        { name: 'Spotify / Apple Music', icon: 'music', reqDown: 1, reqPing: 250, desc: 'Kayıpsız ses akışı' },
+        { name: 'Bulut Yedekleme', icon: 'cloud-upload', reqDown: 10, reqUp: 15, reqPing: 200, desc: 'Büyük dosya senkronizasyonu' }
+      ];
+
+      const statusEl = document.getElementById('appMatrixStatus');
+      if (down === null) {
+        statusEl.textContent = 'Sonuçlar için önce hız testi çalıştırın';
+      } else {
+        statusEl.textContent = `Son Test: ${formatSpeed(down, true)} / ${ping.toFixed(0)} ms`;
+      }
+
+      const grid = document.getElementById('appMatrixGrid');
+      grid.innerHTML = apps.map(app => {
+        let badgeText = 'Bekleniyor';
+        let badgeCls = 'bg-slate-100 dark:bg-slate-800 text-slate-500';
+        if (down !== null) {
+          const downOk = down >= app.reqDown;
+          const upOk = !app.reqUp || (up !== null && up >= app.reqUp);
+          const pingOk = ping <= app.reqPing;
+          const jitOk = !app.reqJitter || jitter <= app.reqJitter;
+
+          if (app.reqUp && up === null) {
+            badgeText = downOk && pingOk ? 'İndirme Uygun' : 'Kısıtlı';
+            badgeCls = 'bg-amber-500/15 text-amber-600 dark:text-amber-400';
+          } else if (downOk && upOk && pingOk && jitOk) {
+            badgeText = 'Sorunsuz';
+            badgeCls = 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+          } else if (down >= app.reqDown * 0.5 && ping <= app.reqPing * 1.4) {
+            badgeText = 'Kabul Edilebilir';
+            badgeCls = 'bg-amber-500/15 text-amber-600 dark:text-amber-400';
+          } else {
+            badgeText = 'Yetersiz';
+            badgeCls = 'bg-rose-500/15 text-rose-600 dark:text-rose-400';
+          }
+        }
+        return `
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-lg bg-white dark:bg-card border border-slate-200 dark:border-slate-800 flex items-center justify-center text-cyan-500 shrink-0">
+                <i data-lucide="${app.icon}" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-semibold truncate">${app.name}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${app.desc}</div>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${badgeCls}">${badgeText}</span>
+          </div>`;
+      }).join('');
+      safeRefreshIcons();
+    }
+
+    // =========================================================================
+    // CONTINUOUS PING MONITOR & MULTI-CDN LATENCY
+    // =========================================================================
+    function togglePingMonitor() {
+      const btnText = document.getElementById('pingMonText');
+      const btnIcon = document.getElementById('pingMonIcon');
+
+      if (state.pingMonitor.active) {
+        state.pingMonitor.active = false;
+        if (state.pingMonitor.timer) clearTimeout(state.pingMonitor.timer);
+        if (state.pingMonitor.abortController) state.pingMonitor.abortController.abort();
+        btnText.textContent = 'Monitörü Başlat';
+        btnIcon.setAttribute('data-lucide', 'play');
+        safeRefreshIcons();
+        return;
+      }
+
+      state.pingMonitor.active = true;
+      state.pingMonitor.samples = [];
+      state.pingMonitor.spikes = 0;
+      state.pingMonitor.abortController = new AbortController();
+      if (pingMonitorChart) {
+        pingMonitorChart.data.labels = [];
+        pingMonitorChart.data.datasets[0].data = [];
+        pingMonitorChart.update('none');
+      }
+      btnText.textContent = 'Durdur';
+      btnIcon.setAttribute('data-lucide', 'square');
+      safeRefreshIcons();
+
+      const runLoop = async () => {
+        if (!state.pingMonitor.active) return;
+        try {
+          const rtt = await measureSinglePing('https://cdn.jsdelivr.net/npm/lucide@0.460.0/package.json', state.pingMonitor.abortController.signal);
+          if (!state.pingMonitor.active) return;
+          state.pingMonitor.samples.push(rtt);
+          if (rtt > 80) state.pingMonitor.spikes++;
+
+          const s = state.pingMonitor.samples;
+          const avg = s.reduce((a, b) => a + b, 0) / s.length;
+          document.getElementById('monCurPing').textContent = `${rtt.toFixed(0)} ms`;
+          document.getElementById('monAvgPing').textContent = `${avg.toFixed(0)} ms`;
+          document.getElementById('monMinMax').textContent = `${Math.min(...s).toFixed(0)} / ${Math.max(...s).toFixed(0)} ms`;
+          document.getElementById('monSpikes').textContent = state.pingMonitor.spikes;
+
+          if (pingMonitorChart) {
+            pingMonitorChart.data.labels.push(new Date().toLocaleTimeString('tr-TR', { hour12: false }));
+            pingMonitorChart.data.datasets[0].data.push(Number(rtt.toFixed(1)));
+            if (pingMonitorChart.data.labels.length > 35) {
+              pingMonitorChart.data.labels.shift();
+              pingMonitorChart.data.datasets[0].data.shift();
+            }
+            pingMonitorChart.update('none');
+          }
+        } catch (err) {
+          if (err.name === 'AbortError' || !state.pingMonitor.active) return;
+          document.getElementById('monCurPing').textContent = 'Kayıp';
+        }
+        if (state.pingMonitor.active) {
+          state.pingMonitor.timer = setTimeout(runLoop, 1200);
+        }
+      };
+
+      runLoop();
+    }
+
+    async function runCdnWebCheck() {
+      state.cdnCheckedOnce = true;
+      const targets = [
+        { id: 'cdnJsdelivr', url: 'https://cdn.jsdelivr.net/npm/lucide@0.460.0/package.json' },
+        { id: 'cdnCloudflare', url: 'https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.21/package.json' },
+        { id: 'cdnUnpkg', url: 'https://unpkg.com/lucide@0.460.0/package.json' },
+        { id: 'cdnGoogle', url: 'https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js' },
+        { id: 'cdnGithub', url: 'https://api.github.com/zen' },
+        { id: 'dnsCloudflare', url: 'https://cloudflare-dns.com/dns-query?name=example.com&type=A', headers: { Accept: 'application/dns-json' } },
+        { id: 'dnsGoogle', url: 'https://dns.google/resolve?name=example.com&type=A' }
+      ];
+      await Promise.all(targets.map(async (t) => {
+        const el = document.getElementById(t.id);
+        el.textContent = '...';
+        el.className = 'font-mono font-semibold text-slate-400';
+        try {
+          const rtt = await measureSinglePing(t.url, new AbortController().signal, 4500, t.headers);
+          el.textContent = `${rtt.toFixed(0)} ms`;
+          el.className = `font-mono font-semibold ${rtt < 60 ? 'text-emerald-500' : (rtt < 120 ? 'text-amber-500' : 'text-rose-500')}`;
+        } catch (_) {
+          el.textContent = 'Erişim Yok';
+          el.className = 'font-mono font-semibold text-rose-500';
+        }
+      }));
+    }
+
+    // =========================================================================
+    // WI-FI & CONNECTION ANALYZER + ROOM COMPARISON
+    // =========================================================================
+    function updateWifiInterfaceCard() {
+      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      const typeEl = document.getElementById('wifiInterfaceType');
+      const noteEl = document.getElementById('wifiInterfaceNote');
+      if (conn) {
+        const rawType = conn.type || conn.effectiveType || 'Bilinmiyor';
+        const map = { wifi: 'Wi-Fi', ethernet: 'Kablolu (Ethernet)', cellular: 'Mobil Veri', '4g': 'Yüksek Hız (4G/Wi-Fi)', '3g': 'Orta Hız (3G)' };
+        typeEl.textContent = map[rawType] || rawType.toUpperCase();
+        noteEl.textContent = conn.downlink ? `Tarayıcı Tahmini: ~${conn.downlink} Mbps` : 'Aktif ağ arayüzü';
+      } else {
+        typeEl.textContent = navigator.onLine ? 'Aktif Ağ' : 'Çevrimdışı';
+        noteEl.textContent = 'Tarayıcı SSID/dBm verisini gizler';
+      }
+    }
+
+    function renderRoomComparison() {
+      const entries = Object.entries(state.roomResults);
+      const sec = document.getElementById('roomComparisonSection');
+      const grid = document.getElementById('roomComparisonGrid');
+      if (!entries.length) {
+        sec.classList.add('hidden');
+        grid.innerHTML = '';
+        return;
+      }
+      sec.classList.remove('hidden');
+      grid.innerHTML = entries.map(([room, data]) => {
+        const scoreColor = data.score >= 85 ? 'text-emerald-500' : (data.score >= 65 ? 'text-amber-500' : 'text-rose-500');
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200/80 dark:border-slate-800 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold truncate">${escapeHtml(room)}</span>
+              <span class="font-mono text-xs font-bold ${scoreColor}">${data.score}/100</span>
+            </div>
+            <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+              Med: ${data.med}ms • P95: ${data.p95}ms • Kayıp: %${data.loss}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function runWifiAnalyzer() {
+      if (state.wifiAnalyzer.running) return;
+      const btn = document.getElementById('btnRunWifiAnalyzer');
+      const btnText = document.getElementById('wifiAnalyzerBtnText');
+      state.wifiAnalyzer.running = true;
+      state.wifiAnalyzer.abortController = new AbortController();
+      const signal = state.wifiAnalyzer.abortController.signal;
+
+      btn.disabled = true;
+      btnText.textContent = 'Analiz Ediliyor (0/20)...';
+
+      const stripWrapper = document.getElementById('wifiPacketStripWrapper');
+      const strip = document.getElementById('wifiPacketStrip');
+      const progText = document.getElementById('wifiPacketProgress');
+      stripWrapper.classList.remove('hidden');
+      strip.innerHTML = '';
+      progText.textContent = '0/20';
+
+      updateWifiInterfaceCard();
+      const targetUrl = 'https://cdn.jsdelivr.net/npm/lucide@0.460.0/package.json';
+      const rtts = [];
+      let failures = 0;
+
+      for (let w = 0; w < 2; w++) {
+        try { await measureSinglePing(targetUrl, signal); } catch (_) {}
+      }
+
+      for (let i = 0; i < 20; i++) {
+        if (signal.aborted) break;
+        btnText.textContent = `Analiz Ediliyor (${i + 1}/20)...`;
+        progText.textContent = `${i + 1}/20`;
+        const bar = document.createElement('div');
+        try {
+          const rtt = await measureSinglePing(targetUrl, signal);
+          rtts.push(rtt);
+          const heightPct = Math.min(100, Math.max(20, (rtt / 120) * 100));
+          const colorCls = rtt < 50 ? 'bg-emerald-500' : (rtt < 100 ? 'bg-amber-500' : 'bg-rose-500');
+          bar.className = `rounded-sm transition-all ${colorCls}`;
+          bar.style.height = `${heightPct}%`;
+          bar.title = `Paket #${i + 1}: ${rtt.toFixed(0)} ms`;
+        } catch (_) {
+          failures++;
+          bar.className = 'rounded-sm bg-rose-600/80 h-full';
+          bar.title = `Paket #${i + 1}: Kayıp`;
+        }
+        strip.appendChild(bar);
+        await new Promise(r => setTimeout(r, 120));
+      }
+
+      state.wifiAnalyzer.running = false;
+      btn.disabled = false;
+      btnText.textContent = 'Tekrar Analiz Et';
+
+      if (!rtts.length) {
+        document.getElementById('wifiHealthScore').textContent = '0/100';
+        document.getElementById('wifiHealthLabel').textContent = 'Bağlantı Kurulamadı';
+        document.getElementById('wifiFindingsList').innerHTML = `
+          <div class="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-400">
+            <strong>Kritik Bağlantı Hatası:</strong> Test paketlerinin hiçbiri hedefe ulaşamadı. Wi-Fi bağlantınızı veya internet erişiminizi kontrol edin.
+          </div>`;
+        return;
+      }
+
+      const sorted = [...rtts].sort((a, b) => a - b);
+      const med = median(rtts);
+      const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
+      const mean = rtts.reduce((a, b) => a + b, 0) / rtts.length;
+      const stdDev = Math.sqrt(rtts.reduce((s, x) => s + Math.pow(x - mean, 2), 0) / rtts.length);
+      const jit = calcJitter(rtts);
+      const spikeDelta = p95 - med;
+      const lossPct = (failures / 20) * 100;
+
+      let score = 100;
+      if (med > 40) score -= Math.min(25, (med - 40) * 0.4);
+      if (jit > 8) score -= Math.min(25, (jit - 8) * 1.2);
+      if (spikeDelta > 20) score -= Math.min(25, (spikeDelta - 20) * 0.5);
+      if (lossPct > 0) score -= Math.min(35, lossPct * 4);
+      if (state.lastResult && (state.lastResult.bloatGrade === 'C' || state.lastResult.bloatGrade === 'D')) score -= 12;
+      score = Math.max(5, Math.round(score));
+
+      const scoreEl = document.getElementById('wifiHealthScore');
+      const labelEl = document.getElementById('wifiHealthLabel');
+      scoreEl.textContent = `${score}/100`;
+      if (score >= 85) {
+        scoreEl.className = 'text-2xl font-mono font-bold mt-0.5 text-emerald-500';
+        labelEl.textContent = 'Çok İyi / Kararlı';
+      } else if (score >= 65) {
+        scoreEl.className = 'text-2xl font-mono font-bold mt-0.5 text-amber-500';
+        labelEl.textContent = 'Orta (Hafif Dalgalanma)';
+      } else {
+        scoreEl.className = 'text-2xl font-mono font-bold mt-0.5 text-rose-500';
+        labelEl.textContent = 'Sorunlu / Kararsız';
+      }
+
+      document.getElementById('wifiMedP95').textContent = `${med.toFixed(0)} / ${p95.toFixed(0)} ms`;
+      document.getElementById('wifiStdDev').textContent = `${stdDev.toFixed(1)} ms`;
+
+      state.roomResults[state.selectedRoom] = {
+        score,
+        med: Math.round(med),
+        p95: Math.round(p95),
+        loss: Math.round(lossPct)
+      };
+      saveRooms();
+      renderRoomComparison();
+
+      const findings = [];
+      if (lossPct > 0) {
+        findings.push({
+          level: 'rose',
+          title: `Paket / İstek Kaybı Tespit Edildi (%${lossPct.toFixed(0)})`,
+          desc: 'Wi-Fi sinyali zayıf olabilir veya modem/router paket düşürüyor. Modeme yaklaşın, 5 GHz bandını deneyin veya Ethernet kablosu ile doğrulayın.'
+        });
+      }
+      if (spikeDelta > 30 || stdDev > 15) {
+        findings.push({
+          level: 'amber',
+          title: `Yüksek Wi-Fi Dalgalanması ve Mikro Takılma (P95: ${p95.toFixed(0)} ms, Std Sapma: ${stdDev.toFixed(1)} ms)`,
+          desc: 'Komşu Wi-Fi ağlarıyla kanal çakışması, duvar engeli veya 2.4 GHz paraziti (Bluetooth/mikrodalga) olabilir. Router ayarlarından Wi-Fi kanalını değiştirin veya 5 GHz ağına bağlanın.'
+        });
+      }
+      if (med > 70) {
+        findings.push({
+          level: 'amber',
+          title: `Yüksek Baz Gecikme (${med.toFixed(0)} ms)`,
+          desc: 'Sorun ev içi Wi-Fi yerine İSS yönlendirmesinden veya DNS/VPN kullanımından kaynaklanıyor olabilir. VPN varsa kapatıp tekrar ölçün.'
+        });
+      }
+      if (state.lastResult && (state.lastResult.bloatGrade === 'C' || state.lastResult.bloatGrade === 'D')) {
+        findings.push({
+          level: 'amber',
+          title: `Bufferbloat / Modem Kuyruk Şişmesi (Derece: ${state.lastResult.bloatGrade})`,
+          desc: 'Ağda aynı anda indirme/yükleme yapılırken gecikme ciddi biçimde yükseliyor. Router ayarlarında QoS veya SQM özelliğini etkinleştirin.'
+        });
+      }
+      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (conn && conn.saveData) {
+        findings.push({
+          level: 'cyan',
+          title: 'Veri Tasarrufu Modu Açık',
+          desc: 'Tarayıcınızda Veri Tasarrufu aktif olduğu için bazı servisler sıkıştırılmış veya kısıtlı hızda çalışabilir.'
+        });
+      }
+      if (!findings.length) {
+        findings.push({
+          level: 'emerald',
+          title: `${state.selectedRoom} — Wi-Fi ve Bağlantı Kararlılığı Sağlıklı`,
+          desc: `20 ardışık ölçümde medyan ${med.toFixed(0)} ms, P95 ${p95.toFixed(0)} ms ve %0 kayıp ile parazit veya darboğaz tespit edilmedi.`
+        });
+      }
+
+      const styleMap = {
+        rose: 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300',
+        amber: 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300',
+        cyan: 'bg-cyan-500/10 border-cyan-500/30 text-cyan-800 dark:text-cyan-300',
+        emerald: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+      };
+
+      document.getElementById('wifiFindingsList').innerHTML = findings.map(f => `
+        <div class="p-3.5 rounded-xl border text-xs ${styleMap[f.level]}">
+          <div class="font-bold mb-1">${escapeHtml(f.title)}</div>
+          <div class="opacity-90 leading-relaxed">${escapeHtml(f.desc)}</div>
+        </div>`).join('');
+
+      showToast(`${state.selectedRoom} analizi tamamlandı (Puan: ${score}/100)`, score >= 75 ? 'success' : 'warn');
+    }
+
+    // =========================================================================
+    // TEST ORCHESTRATOR
+    // =========================================================================
+    function updateOverallProgress(pct) {
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      document.getElementById('overallProgressBar').style.width = `${clamped}%`;
+      document.getElementById('testProgressBadge').textContent = `${clamped}%`;
+    }
+
+    function setPhaseStepper(activeStep) {
+      const steps = ["stepPing", "stepDown", "stepUp", "stepScore"];
+      const activeIdx = steps.indexOf(activeStep);
+      steps.forEach((id, idx) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (activeStep === "all-done") {
+          el.className = "px-2 py-1 rounded-lg text-center bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 transition-all";
+        } else if (activeStep === "idle") {
+          el.className = "px-2 py-1 rounded-lg text-center bg-slate-100 dark:bg-obsidian/70 text-slate-400 border border-slate-200/70 dark:border-slate-800 transition-all";
+        } else if (idx < activeIdx) {
+          el.className = "px-2 py-1 rounded-lg text-center bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 transition-all";
+        } else if (idx === activeIdx) {
+          el.className = "px-2 py-1 rounded-lg text-center bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/40 shadow-sm transition-all";
+        } else {
+          el.className = "px-2 py-1 rounded-lg text-center bg-slate-100 dark:bg-obsidian/70 text-slate-400 border border-slate-200/70 dark:border-slate-800 transition-all";
+        }
+      });
+    }
+
+    function setPhaseUI(label, dotColorClass) {
+      document.getElementById('phaseLabel').textContent = label;
+      document.getElementById('phaseDot').className = `w-2.5 h-2.5 rounded-full ${dotColorClass}`;
+    }
+
+    async function startOrStopTest() {
+      if (state.running) {
+        if (state.abortController) state.abortController.abort();
+        state.activeXhrs.forEach(x => { try { x.abort(); } catch (_) {} });
+        state.activeXhrs = [];
+        state.running = false;
+        updateRunButtonUI(false);
+        setPhaseStepper('idle');
+        setPhaseUI('Test İptal Edildi', 'bg-rose-500');
+        setGaugeDisplay(state.lastResult ? state.lastResult.downloadMbps : 0, 'download', 'Başlamak için dokunun');
+        addLog('Test kullanıcı tarafından durduruldu.', 'rose');
+        showToast('Hız testi durduruldu.', 'warn');
+        return;
+      }
+
+      state.running = true;
+      state.abortController = new AbortController();
+      const signal = state.abortController.signal;
+
+      updateRunButtonUI(true);
+      resetChart();
+      updateOverallProgress(2);
+      document.getElementById('dataUsedBadge').textContent = '0.0 MB';
+      document.getElementById('btnCopySummary').disabled = true;
+      document.getElementById('btnCopyComplaint').disabled = true;
+      document.getElementById('btnShareCard').disabled = true;
+      document.getElementById('valDownload').textContent = '—';
+      document.getElementById('valUpload').textContent = '—';
+      document.getElementById('valPing').textContent = '—';
+      document.getElementById('valJitter').textContent = '—';
+      document.getElementById('subDownload').textContent = 'Ölçülüyor...';
+      document.getElementById('subUpload').textContent = 'Bekleniyor...';
+      document.getElementById('subPing').textContent = 'Ölçülüyor...';
+      document.getElementById('subJitter').textContent = 'Bekleniyor...';
+
+      addLog(`Yeni test başlatıldı (Mod: ${state.mode === 'multi' ? 'Çoklu 3x' : 'Tekli 1x'}, Profil: ${state.profile}).`, 'normal');
+
+      try {
+        const chosenSource = document.getElementById('serverSourceSelect').value;
+        let activeSourceKey = chosenSource === 'auto' ? 'cloudflare' : chosenSource;
+
+        if (chosenSource === 'auto') {
+          const candidates = ['cloudflare', 'jsdelivr', 'unpkg', 'google'];
+          let resolved = false;
+          for (const key of candidates) {
+            try {
+              await measureSinglePing(SPEED_SOURCES[key].pingUrl, signal, 2500);
+              activeSourceKey = key;
+              resolved = true;
+              if (key !== 'cloudflare') {
+                addLog(`Cloudflare erişilemedi; yedek kaynak (${SPEED_SOURCES[key].name}) seçildi.`, 'amber');
+              }
+              break;
+            } catch (err) {
+              if (err.name === 'AbortError') throw err;
+            }
+          }
+          if (!resolved) throw new Error('Hiçbir hız testi kaynağına erişilemedi.');
+        }
+
+        const activeSourceName = SPEED_SOURCES[activeSourceKey].name;
+        document.getElementById('infoServer').textContent = activeSourceName;
+
+        setPhaseStepper('stepPing');
+        setPhaseUI('Aşama 1/3: Gecikme Ölçülüyor', 'bg-amber-500 animate-pulse');
+        const pingRes = await runPingPhase(signal, activeSourceKey);
+
+        setPhaseStepper('stepDown');
+        setPhaseUI('Aşama 2/3: İndirme Testi', 'bg-cyan-500 animate-pulse');
+        const downRes = await runDownloadPhase(signal, activeSourceKey);
+
+        setPhaseStepper('stepUp');
+        setPhaseUI('Aşama 3/3: Yükleme Testi', 'bg-violet-500 animate-pulse');
+        const upRes = await runUploadPhase(signal, activeSourceKey, downRes.bytesUsed, downRes.downloadMbps);
+
+        updateOverallProgress(100);
+        setPhaseStepper('all-done');
+        setPhaseUI('Test Tamamlandı', 'bg-emerald-500');
+        setGaugeDisplay(downRes.downloadMbps, 'download', 'Test tamamlandı • İndirme Hızı');
+
+        const bloatGrade = evaluateScores(downRes.downloadMbps, upRes.uploadMbps, pingRes.ping, pingRes.jitter, downRes.loadedRtts);
+
+        const resultObj = {
+          id: Date.now().toString(36),
+          timestamp: new Date().toISOString(),
+          downloadMbps: Number(downRes.downloadMbps.toFixed(2)),
+          peakDownMbps: Number(downRes.peakDownMbps.toFixed(2)),
+          uploadMbps: upRes.uploadMbps !== null ? Number(upRes.uploadMbps.toFixed(2)) : null,
+          peakUpMbps: upRes.peakUpMbps !== null ? Number(upRes.peakUpMbps.toFixed(2)) : null,
+          pingMs: Number(pingRes.ping.toFixed(1)),
+          jitterMs: Number(pingRes.jitter.toFixed(1)),
+          lossPct: Number(pingRes.loss.toFixed(1)),
+          bloatGrade,
+          server: activeSourceKey === 'cloudflare' ? state.meta.colo : activeSourceName,
+          isp: state.meta.isp,
+          mode: state.mode
+        };
+
+        const prev = state.history[0];
+        if (prev && typeof prev.downloadMbps === "number") {
+          const dDiff = resultObj.downloadMbps - prev.downloadMbps;
+          const sign = dDiff >= 0 ? "+" : "";
+          document.getElementById("subDownload").textContent = `Zirve: ${formatSpeed(resultObj.peakDownMbps, true)} (${sign}${formatSpeed(dDiff, false)})`;
+        }
+        state.lastResult = resultObj;
+        state.history.unshift(resultObj);
+        saveHistory();
+        renderHistory();
+
+        document.getElementById('btnCopySummary').disabled = false;
+        document.getElementById('btnCopyComplaint').disabled = false;
+        document.getElementById('btnShareCard').disabled = false;
+        addLog('Tüm test aşamaları tamamlandı ve yerel geçmişe kaydedildi.', 'emerald');
+        showToast('Hız testi tamamlandı!', 'success');
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setPhaseUI('Bağlantı Hatası', 'bg-rose-500');
+          setGaugeDisplay(0, 'download', 'Bağlantı hatası • Tekrar deneyin');
+          addLog(`Test hatası: ${err.message}`, 'rose');
+          showToast('Bağlantı sırasında bir hata oluştu.', 'error');
+        }
+      } finally {
+        state.running = false;
+        updateRunButtonUI(false);
+      }
+    }
+
+    function updateRunButtonUI(isRunning) {
+      const btn = document.getElementById('btnStartTest');
+      const text = document.getElementById('btnStartText');
+      const pulse = document.getElementById('btnPulse');
+      const icon = document.getElementById('btnStartIcon');
+
+      if (isRunning) {
+        btn.className = 'relative group flex-1 sm:flex-none min-w-[180px] px-6 py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-400 hover:to-red-500 text-white font-semibold text-sm shadow-lg shadow-rose-500/25 transition-all active:scale-[0.98] flex items-center justify-center gap-2';
+        text.textContent = 'Testi Durdur';
+        pulse.classList.add('hidden');
+        icon.setAttribute('data-lucide', 'square');
+      } else {
+        btn.className = 'relative group flex-1 sm:flex-none min-w-[180px] px-6 py-3.5 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-semibold text-sm shadow-lg shadow-cyan-500/25 transition-all active:scale-[0.98] flex items-center justify-center gap-2';
+        text.textContent = state.lastResult ? 'Tekrar Test Et' : 'Testi Başlat';
+        pulse.classList.remove('hidden');
+        icon.setAttribute('data-lucide', 'play');
+      }
+      safeRefreshIcons();
+    }
+
+    // =========================================================================
+    // HISTORY, EXPORTS & CLIPBOARD
+    // =========================================================================
+    function getBloatBadgeClass(grade) {
+      if (grade === 'A+' || grade === 'A') return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400';
+      if (grade === 'B') return 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400';
+      if (grade === 'C') return 'bg-amber-500/10 text-amber-600 dark:text-amber-400';
+      return 'bg-rose-500/10 text-rose-600 dark:text-rose-400';
+    }
+
+    function renderHistory() {
+      const list = state.history;
+      document.getElementById('historyBadge').textContent = list.length;
+      document.getElementById('historyBadgeMobile').textContent = list.length;
+      document.getElementById('histTotalCount').textContent = list.length;
+
+      if (!list.length) {
+        document.getElementById('histAvgDown').textContent = '—';
+        document.getElementById('histAvgUp').textContent = '—';
+        document.getElementById('histBestPing').textContent = '—';
+        document.getElementById('historyTableBody').innerHTML = `
+          <tr>
+            <td colspan="7" class="py-10 text-center text-slate-500 dark:text-slate-400 text-sm">Henüz kayıtlı bir hız testi bulunmuyor.</td>
+          </tr>`;
+        updateHistoryTrendChart();
+        return;
+      }
+
+      const avgDown = list.reduce((s, r) => s + r.downloadMbps, 0) / list.length;
+      const validUps = list.filter(r => r.uploadMbps !== null && !Number.isNaN(r.uploadMbps));
+      const avgUp = validUps.length ? validUps.reduce((s, r) => s + r.uploadMbps, 0) / validUps.length : null;
+      const bestPing = Math.min(...list.map(r => r.pingMs));
+
+      document.getElementById('histAvgDown').textContent = formatSpeed(avgDown, true);
+      document.getElementById('histAvgUp').textContent = avgUp !== null ? formatSpeed(avgUp, true) : '—';
+      document.getElementById('histBestPing').textContent = `${bestPing.toFixed(0)} ms`;
+
+      document.getElementById('historyTableBody').innerHTML = list.map(item => {
+        const dt = new Date(item.timestamp).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const grade = item.bloatGrade || 'A';
+        return `
+          <tr class="hover:bg-slate-50 dark:hover:bg-card/50 transition-colors">
+            <td class="py-3 px-4 font-medium whitespace-nowrap">${escapeHtml(dt)}</td>
+            <td class="py-3 px-4 font-mono font-semibold text-cyan-600 dark:text-cyan-400 whitespace-nowrap">${escapeHtml(formatSpeed(item.downloadMbps, true))}</td>
+            <td class="py-3 px-4 font-mono font-semibold text-violet-600 dark:text-violet-400 whitespace-nowrap">${escapeHtml(formatSpeed(item.uploadMbps, true))}</td>
+            <td class="py-3 px-4 font-mono text-xs whitespace-nowrap">${item.pingMs} ms / ${item.jitterMs} ms</td>
+            <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-md font-mono text-xs font-bold ${getBloatBadgeClass(grade)}">${escapeHtml(grade)}</span></td>
+            <td class="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">${escapeHtml(item.server)} (${item.mode === 'multi' ? '3x' : '1x'})</td>
+            <td class="py-3 px-4 text-right">
+              <button data-delete-id="${escapeHtml(item.id)}" class="delete-hist-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors" title="Kaydı Sil">
+                <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
+              </button>
+            </td>
+          </tr>`;
+      }).join('');
+      updateHistoryTrendChart();
+      safeRefreshIcons();
+    }
+
+    function downloadFile(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function copyTextToClipboard(text, toastMsg = 'Panoya kopyalandı!') {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(toastMsg, 'success')).catch(() => fallbackCopy(text, toastMsg));
+      } else {
+        fallbackCopy(text, toastMsg);
+      }
+    }
+
+    function fallbackCopy(text, toastMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(toastMsg, 'success');
+      } catch (_) {
+        showToast('Kopyalama başarısız oldu.', 'error');
+      }
+      ta.remove();
+    }
+
+    // =========================================================================
+    // UI EVENT WIRING
+    // =========================================================================
+    function applyTheme(theme) {
+      state.theme = theme;
+      if (theme === 'dark') document.documentElement.classList.add('dark');
+      else document.documentElement.classList.remove('dark');
+      document.getElementById('themeIcon').setAttribute('data-lucide', theme === 'dark' ? 'sun' : 'moon');
+      safeRefreshIcons();
+      initCharts();
+      savePrefs();
+    }
+
+    function updateUnitUI() {
+      document.querySelectorAll('.unit-btn, .unit-btn-mobile').forEach(btn => {
+        const active = btn.dataset.unit === state.unit;
+        btn.className = btn.classList.contains('unit-btn')
+          ? `unit-btn px-2.5 py-1 rounded-md text-xs transition-all ${active ? 'font-semibold bg-white dark:bg-card text-cyan-600 dark:text-cyan-400 shadow-sm' : 'font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`
+          : `unit-btn-mobile py-1.5 px-2 rounded-lg text-xs transition-all ${active ? 'font-semibold bg-white dark:bg-card text-cyan-600 dark:text-cyan-400 shadow-sm' : 'font-medium text-slate-500 dark:text-slate-400'}`;
+      });
+      document.querySelectorAll('.unit-label').forEach(el => { el.textContent = state.unit; });
+
+      if (!state.running) {
+        renderGaugeTicks(false);
+        if (state.lastResult) {
+          document.getElementById('valDownload').textContent = formatSpeed(state.lastResult.downloadMbps, false);
+          document.getElementById('subDownload').textContent = `Zirve: ${formatSpeed(state.lastResult.peakDownMbps, true)}`;
+          document.getElementById('valUpload').textContent = formatSpeed(state.lastResult.uploadMbps, false);
+          document.getElementById('subUpload').textContent = state.lastResult.peakUpMbps !== null ? `Zirve: ${formatSpeed(state.lastResult.peakUpMbps, true)}` : 'Ölçülemedi';
+          setGaugeDisplay(state.lastResult.downloadMbps, 'download', 'Test tamamlandı • İndirme Hızı');
+          renderAppMatrix(state.lastResult.downloadMbps, state.lastResult.uploadMbps, state.lastResult.pingMs, state.lastResult.jitterMs);
+          renderDownloadEta(state.lastResult.downloadMbps, state.lastResult.uploadMbps);
+        } else {
+          document.getElementById('gaugeUnit').textContent = state.unit;
+        }
+      }
+      renderHistory();
+      if (liveChart) liveChart.update('none');
+    }
+
+    function updateSettingsUI() {
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        const active = btn.dataset.mode === state.mode;
+        btn.className = `mode-btn py-1.5 px-2 rounded-lg text-xs transition-all ${active ? 'font-semibold bg-white dark:bg-card text-cyan-600 dark:text-cyan-400 shadow-sm' : 'font-medium text-slate-500 dark:text-slate-400'}`;
+      });
+      document.querySelectorAll('.profile-btn').forEach(btn => {
+        const active = btn.dataset.profile === state.profile;
+        btn.className = `profile-btn py-1.5 px-2 rounded-lg text-xs transition-all ${active ? 'font-semibold bg-white dark:bg-card text-cyan-600 dark:text-cyan-400 shadow-sm' : 'font-medium text-slate-500 dark:text-slate-400'}`;
+      });
+      const badge = document.getElementById('ipMaskBadge');
+      badge.textContent = state.maskIp ? 'Açık' : 'Kapalı';
+      badge.className = state.maskIp
+        ? 'px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold'
+        : 'px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-semibold';
+      renderMeta();
+    }
+
+    function switchTab(tab) {
+      state.currentTab = tab;
+      document.getElementById('viewDashboard').classList.toggle('hidden', tab !== 'dashboard');
+      document.getElementById('viewDiagnostics').classList.toggle('hidden', tab !== 'diagnostics');
+      document.getElementById('viewHistory').classList.toggle('hidden', tab !== 'history');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 ${active ? 'bg-white dark:bg-card text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`;
+      });
+      document.querySelectorAll('.tab-btn-mobile').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `tab-btn-mobile py-1.5 rounded-xl text-[11px] flex flex-col items-center gap-0.5 ${active ? 'font-semibold text-cyan-600 dark:text-cyan-400 bg-cyan-500/10' : 'font-medium text-slate-500 dark:text-slate-400'}`;
+      });
+
+      if (tab === 'diagnostics' && !state.cdnCheckedOnce) runCdnWebCheck();
+      if (tab === 'history') updateHistoryTrendChart();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadPrefs();
+      document.getElementById('planDownInput').value = state.planDownMbps;
+      document.getElementById('planUpInput').value = state.planUpMbps;
+      applyTheme(state.theme);
+      initGauge();
+      updateUnitUI();
+      updateSettingsUI();
+      renderAppMatrix();
+      renderDownloadEta();
+      updateCapacityPanel();
+      renderRoomComparison();
+      renderHistory();
+      fetchConnectionMeta();
+      safeRefreshIcons();
+
+      window.addEventListener('offline', () => {
+        renderMeta();
+        addLog('Ağ bağlantısı kesildi (Çevrimdışı).', 'rose');
+        showToast('İnternet bağlantısı kesildi.', 'error');
+        if (state.running && state.abortController) {
+          state.abortController.abort();
+          state.activeXhrs.forEach(x => { try { x.abort(); } catch (_) {} });
+          state.activeXhrs = [];
+          state.running = false;
+          updateRunButtonUI(false);
+          setPhaseUI('Bağlantı Kesildi', 'bg-rose-500');
+        }
+      });
+
+      window.addEventListener('online', () => {
+        renderMeta();
+        addLog('Ağ bağlantısı yeniden sağlandı.', 'emerald');
+        showToast('Bağlantı yeniden kuruldu.', 'success');
+        fetchConnectionMeta();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' && state.currentTab === 'dashboard') {
+          const tag = (document.activeElement && document.activeElement.tagName) || '';
+          if (!['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'A'].includes(tag)) {
+            e.preventDefault();
+            startOrStopTest();
+          }
+        }
+      });
+
+      window.addEventListener('beforeunload', () => {
+        if (state.abortController) state.abortController.abort();
+        if (state.pingMonitor.abortController) state.pingMonitor.abortController.abort();
+        if (state.wifiAnalyzer.abortController) state.wifiAnalyzer.abortController.abort();
+        state.activeXhrs.forEach(x => { try { x.abort(); } catch (_) {} });
+      });
+
+      document.getElementById('planDownInput').addEventListener('change', (e) => {
+        state.planDownMbps = Math.max(1, Number(e.target.value) || 100);
+        savePrefs();
+        if (state.lastResult) updatePlanSlaUI(state.lastResult.downloadMbps, state.lastResult.uploadMbps, state.lastResult.pingMs, state.lastResult.jitterMs);
+      });
+      document.getElementById('planUpInput').addEventListener('change', (e) => {
+        state.planUpMbps = Math.max(1, Number(e.target.value) || 20);
+        savePrefs();
+        if (state.lastResult) updatePlanSlaUI(state.lastResult.downloadMbps, state.lastResult.uploadMbps, state.lastResult.pingMs, state.lastResult.jitterMs);
+      });
+
+      document.getElementById('btnRunThrottleTest').addEventListener('click', runThrottleTest);
+
+      document.querySelectorAll('.room-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedRoom = btn.dataset.room;
+          document.querySelectorAll('.room-pill').forEach(p => {
+            const active = p.dataset.room === state.selectedRoom;
+            p.className = active
+              ? 'room-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30'
+              : 'room-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-obsidian text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800';
+          });
+        });
+      });
+
+      document.getElementById('btnClearRooms').addEventListener('click', () => {
+        state.roomResults = {};
+        saveRooms();
+        renderRoomComparison();
+        showToast('Oda karşılaştırmaları temizlendi.', 'info');
+      });
+
+      document.querySelectorAll('.tab-btn, .tab-btn-mobile').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.getElementById('btnStartTest').addEventListener('click', startOrStopTest);
+      document.getElementById('btnTogglePingMonitor').addEventListener('click', togglePingMonitor);
+      document.getElementById('btnRunWifiAnalyzer').addEventListener('click', runWifiAnalyzer);
+      updateWifiInterfaceCard();
+      document.getElementById('btnRunWebCheck').addEventListener('click', runCdnWebCheck);
+
+      document.getElementById('btnCopySummary').addEventListener('click', () => {
+        if (!state.lastResult) return;
+        const r = state.lastResult;
+        const txt = `PulseNet Hız Testi\nİndirme: ${formatSpeed(r.downloadMbps, true)}\nYükleme: ${formatSpeed(r.uploadMbps, true)}\nPing: ${r.pingMs} ms | Jitter: ${r.jitterMs} ms\nBufferbloat: ${r.bloatGrade}\nSunucu: ${r.server}`;
+        copyTextToClipboard(txt, 'Test özeti panoya kopyalandı!');
+      });
+
+      function generateShareCardPng(r) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 960;
+        canvas.height = 540;
+        const ctx = canvas.getContext('2d');
+
+        // Background
+        const bg = ctx.createLinearGradient(0, 0, 960, 540);
+        bg.addColorStop(0, '#050811');
+        bg.addColorStop(1, '#0D1424');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 960, 540);
+
+        // Border
+        ctx.strokeStyle = 'rgba(6, 182, 212, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(18, 18, 924, 504);
+
+        // Header
+        ctx.fillStyle = '#22d3ee';
+        ctx.font = 'bold 28px Inter, system-ui, sans-serif';
+        ctx.fillText('PulseNet PRO — Hız Testi Sonucu', 48, 72);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '18px Inter, system-ui, sans-serif';
+        const dt = new Date(r.timestamp).toLocaleString('tr-TR');
+        ctx.fillText(`${r.isp}  •  ${r.server}  •  ${dt}`, 48, 108);
+
+        // Metric boxes
+        const cards = [
+          { label: 'İNDİRME', val: formatSpeed(r.downloadMbps, true), color: '#22d3ee', x: 48, y: 150 },
+          { label: 'YÜKLEME', val: r.uploadMbps !== null ? formatSpeed(r.uploadMbps, true) : 'Ölçülemedi', color: '#a78bfa', x: 500, y: 150 },
+          { label: 'PING / JITTER', val: `${r.pingMs} ms / ${r.jitterMs} ms`, color: '#fbbf24', x: 48, y: 315 },
+          { label: 'BUFFERBLOAT & TAAHHÜT', val: `${r.bloatGrade}  •  %${Math.round((r.downloadMbps / Math.max(1, state.planDownMbps)) * 100)}`, color: '#34d399', x: 500, y: 315 }
+        ];
+        cards.forEach(c => {
+          ctx.fillStyle = '#131D33';
+          ctx.fillRect(c.x, c.y, 412, 136);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+          ctx.strokeRect(c.x, c.y, 412, 136);
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = 'bold 15px Inter, system-ui, sans-serif';
+          ctx.fillText(c.label, c.x + 24, c.y + 38);
+          ctx.fillStyle = c.color;
+          ctx.font = 'bold 36px JetBrains Mono, monospace';
+          ctx.fillText(c.val, c.x + 24, c.y + 96);
+        });
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = '14px Inter, system-ui, sans-serif';
+        ctx.fillText('Reklamsız Gerçek Ağ Telemetrisi • PulseNet Pro', 48, 495);
+
+        return canvas.toDataURL('image/png');
+      }
+
+      document.getElementById('btnShareCard').addEventListener('click', () => {
+        if (!state.lastResult) return;
+        const dataUrl = generateShareCardPng(state.lastResult);
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `pulsenet-sonuc-${Date.now()}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('Paylaşılabilir PNG sonuç kartı indirildi!', 'success');
+      });
+
+      document.getElementById('btnCopyComplaint').addEventListener('click', () => {
+        if (!state.lastResult) return;
+        const r = state.lastResult;
+        const dt = new Date(r.timestamp).toLocaleString('tr-TR');
+        const downPct = Math.round((r.downloadMbps / Math.max(1, state.planDownMbps)) * 100);
+        const upPct = r.uploadMbps !== null ? Math.round((r.uploadMbps / Math.max(1, state.planUpMbps)) * 100) : null;
+        const txt = `İSS ARIZA / HIZ ŞİKAYET RAPORU\nTarih: ${dt}\nSağlayıcı: ${r.isp}\nTest Sunucusu: ${r.server} (${r.mode === 'multi' ? 'Çoklu Akış' : 'Tekli Akış'})\nTaahhüt Edilen Paket: ${state.planDownMbps} Mbps İndirme / ${state.planUpMbps} Mbps Yükleme\nÖlçülen İndirme: ${formatSpeed(r.downloadMbps, true)} (Zirve: ${formatSpeed(r.peakDownMbps, true)}) — Taahhüdün %${downPct}'i\nÖlçülen Yükleme: ${r.uploadMbps !== null ? `${formatSpeed(r.uploadMbps, true)} — Taahhüdün %${upPct}'i` : 'Ölçülemedi'}\nGecikme (Ping): ${r.pingMs} ms | Jitter: ${r.jitterMs} ms | Kayıp: %${r.lossPct}\nBufferbloat Derecesi: ${r.bloatGrade}`;
+        copyTextToClipboard(txt, 'İSS / Şikayetvar Raporu panoya kopyalandı!');
+      });
+
+      document.getElementById('btnThemeToggle').addEventListener('click', () => {
+        applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+      });
+
+      document.getElementById('btnSettingsToggle').addEventListener('click', () => {
+        const panel = document.getElementById('settingsPanel');
+        const isHidden = panel.classList.toggle('hidden');
+        document.getElementById('btnSettingsToggle').setAttribute('aria-expanded', String(!isHidden));
+      });
+
+      document.querySelectorAll('.unit-btn, .unit-btn-mobile').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.unit = btn.dataset.unit;
+          savePrefs();
+          updateUnitUI();
+        });
+      });
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.running) return showToast('Test sırasında mod değiştirilemez.', 'warn');
+          state.mode = btn.dataset.mode;
+          savePrefs();
+          updateSettingsUI();
+        });
+      });
+
+      document.querySelectorAll('.profile-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.running) return showToast('Test sırasında profil değiştirilemez.', 'warn');
+          state.profile = btn.dataset.profile;
+          savePrefs();
+          updateSettingsUI();
+        });
+      });
+
+      document.getElementById('btnToggleIpMask').addEventListener('click', () => {
+        state.maskIp = !state.maskIp;
+        savePrefs();
+        updateSettingsUI();
+      });
+
+      document.getElementById('historyTableBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('.delete-hist-btn');
+        if (!btn) return;
+        state.history = state.history.filter(x => x.id !== btn.dataset.deleteId);
+        saveHistory();
+        renderHistory();
+        showToast('Kayıt silindi.', 'info');
+      });
+
+      document.getElementById('btnClearHistory').addEventListener('click', () => {
+        if (!state.history.length) return;
+        const label = document.getElementById('clearHistoryLabel');
+        if (!state.clearConfirmTimer) {
+          label.textContent = 'Emin misiniz? Tekrar Tıklayın';
+          state.clearConfirmTimer = setTimeout(() => {
+            state.clearConfirmTimer = null;
+            label.textContent = 'Tümünü Sil';
+          }, 3000);
+          return;
+        }
+        clearTimeout(state.clearConfirmTimer);
+        state.clearConfirmTimer = null;
+        label.textContent = 'Tümünü Sil';
+        state.history = [];
+        saveHistory();
+        renderHistory();
+        showToast('Tüm geçmiş temizlendi.', 'info');
+      });
+
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        if (!state.history.length) return showToast('Dışa aktarılacak kayıt yok.', 'warn');
+        downloadFile(JSON.stringify(state.history, null, 2), 'pulsenet-speedtest.json', 'application/json');
+      });
+
+      document.getElementById('btnExportCsv').addEventListener('click', () => {
+        if (!state.history.length) return showToast('Dışa aktarılacak kayıt yok.', 'warn');
+        const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const header = 'Tarih,Indirme_Mbps,Yukleme_Mbps,Ping_ms,Jitter_ms,Kayip_Yuzde,Bufferbloat,Sunucu,Mod\n';
+        const rows = state.history.map(r => [
+          r.timestamp, r.downloadMbps, r.uploadMbps ?? '', r.pingMs, r.jitterMs, r.lossPct, r.bloatGrade, csvCell(r.server), r.mode
+        ].join(',')).join('\n');
+        downloadFile('\uFEFF' + header + rows, 'pulsenet-speedtest.csv', 'text/csv;charset=utf-8');
+      });
+    });
+  </script>
+</body>
+</html>
